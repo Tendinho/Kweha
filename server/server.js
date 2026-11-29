@@ -49,6 +49,7 @@ const RELAY_PATH = '/ws/relay';
 const RELAY_MAX_GUESTS = 3;
 const RELAY_MAX_MESSAGE_BYTES = 64 * 1024;
 const RELAY_HEARTBEAT_MS = 30000;
+const RELAY_RECONNECT_GRACE_MS = 30000;
 const relayRooms = new Map();
 let relayServer = null;
 
@@ -994,6 +995,79 @@ function sanitizeRelayName(value) {
   return name || 'Jogador';
 }
 
+function sanitizeRelayToken(value) {
+  return String(value || '')
+    .replace(/[^a-zA-Z0-9_-]/g, '')
+    .slice(0, 80);
+}
+
+function relayGuestList(roomState) {
+  return Array.from(roomState.guests.entries()).map(function ([id, guest]) {
+    return {
+      id: id,
+      name: guest.name,
+      online: Boolean(guest.socket && guest.socket.readyState === 1)
+    };
+  });
+}
+
+function clearRelayHostGrace(roomState) {
+  if (!roomState || !roomState.hostGraceTimer) return;
+  clearTimeout(roomState.hostGraceTimer);
+  roomState.hostGraceTimer = null;
+}
+
+function scheduleRelayHostGrace(roomState) {
+  clearRelayHostGrace(roomState);
+  roomState.hostGraceTimer = setTimeout(function () {
+    const current = relayRooms.get(roomState.code);
+    if (!current || current.host) return;
+    promoteRelayHost(current);
+  }, RELAY_RECONNECT_GRACE_MS);
+  if (typeof roomState.hostGraceTimer.unref === 'function') {
+    roomState.hostGraceTimer.unref();
+  }
+}
+
+function promoteRelayHost(roomState) {
+  clearRelayHostGrace(roomState);
+
+  let candidateId = null;
+  let candidate = null;
+
+  roomState.guests.forEach(function (guest, id) {
+    if (candidate) return;
+    if (guest.socket && guest.socket.readyState === 1) {
+      candidateId = id;
+      candidate = guest;
+    }
+  });
+
+  if (!candidate) {
+    relayRooms.delete(roomState.code);
+    return;
+  }
+
+  roomState.guests.delete(candidateId);
+  roomState.host = candidate.socket;
+  roomState.hostName = candidate.name;
+  roomState.hostToken = candidate.token || '';
+  candidate.socket.meta = { role: 'host', room: roomState.code, id: 'host' };
+
+  relaySend(candidate.socket, {
+    t: 'promoted',
+    room: roomState.code,
+    hostName: candidate.name,
+    guests: relayGuestList(roomState)
+  });
+
+  roomState.guests.forEach(function (guest) {
+    if (guest.socket) {
+      relaySend(guest.socket, { t: 'hostChanged', name: candidate.name });
+    }
+  });
+}
+
 function cleanupRelaySocket(socket) {
   const meta = socket.meta || {};
   if (!meta.role || !meta.room) return;
@@ -1003,21 +1077,31 @@ function cleanupRelaySocket(socket) {
   if (!roomState) return;
 
   if (meta.role === 'host' && roomState.host === socket) {
-    relayRooms.delete(meta.room);
+    roomState.host = null;
     roomState.guests.forEach(function (guest) {
-      relaySend(guest.socket, { t: 'hostLeft' });
-      try {
-        guest.socket.close(4000, 'host-left');
-      } catch (error) {
-        /* ignorar */
+      if (guest.socket) {
+        relaySend(guest.socket, {
+          t: 'hostOffline',
+          grace: RELAY_RECONNECT_GRACE_MS
+        });
       }
     });
+    scheduleRelayHostGrace(roomState);
     return;
   }
 
   if (meta.role === 'guest' && roomState.guests.has(meta.id)) {
-    roomState.guests.delete(meta.id);
-    relaySend(roomState.host, { t: 'peerLeave', id: meta.id });
+    const guest = roomState.guests.get(meta.id);
+    if (guest.socket !== socket) return;
+    guest.socket = null;
+    if (roomState.host) {
+      relaySend(roomState.host, {
+        t: 'peerOffline',
+        id: meta.id,
+        name: guest.name,
+        grace: RELAY_RECONNECT_GRACE_MS
+      });
+    }
   }
 }
 
@@ -1059,16 +1143,44 @@ function handleRelayMessage(socket, raw) {
       return;
     }
 
-    if (relayRooms.has(room)) {
-      relayError(socket, 'room-exists');
+    const token = sanitizeRelayToken(message.token);
+    const name = sanitizeRelayName(message.name);
+    const existing = relayRooms.get(room);
+
+    if (existing) {
+      const canResume =
+        !existing.host &&
+        (!existing.hostToken || !token || existing.hostToken === token);
+
+      if (!canResume) {
+        relayError(socket, 'room-exists');
+        return;
+      }
+
+      clearRelayHostGrace(existing);
+      existing.host = socket;
+      existing.hostName = name || existing.hostName;
+      if (token) existing.hostToken = token;
+      socket.meta = { role: 'host', room: room, id: 'host' };
+      relaySend(socket, {
+        t: 'hosted',
+        room: room,
+        resumed: true,
+        guests: relayGuestList(existing)
+      });
+      existing.guests.forEach(function (guest) {
+        if (guest.socket) relaySend(guest.socket, { t: 'hostOnline' });
+      });
       return;
     }
 
     relayRooms.set(room, {
       code: room,
       host: socket,
-      hostName: sanitizeRelayName(message.name),
-      guests: new Map()
+      hostName: name,
+      hostToken: token,
+      guests: new Map(),
+      hostGraceTimer: null
     });
     socket.meta = { role: 'host', room: room, id: 'host' };
     relaySend(socket, { t: 'hosted', room: room });
@@ -1093,17 +1205,95 @@ function handleRelayMessage(socket, raw) {
       return;
     }
 
-    if (roomState.guests.size >= RELAY_MAX_GUESTS) {
-      relayError(socket, 'full');
+    const token = sanitizeRelayToken(message.token);
+    const name = sanitizeRelayName(message.name);
+    let existingId = null;
+
+    roomState.guests.forEach(function (guest, id) {
+      if (existingId) return;
+      if (token && guest.token && guest.token === token) existingId = id;
+    });
+
+    if (!existingId) {
+      let nameMatchId = null;
+      let nameMatches = 0;
+      roomState.guests.forEach(function (guest, id) {
+        if (guest.socket) return;
+        if (guest.name.toLowerCase() === name.toLowerCase()) {
+          nameMatchId = id;
+          nameMatches += 1;
+        }
+      });
+      if (nameMatches === 1) existingId = nameMatchId;
+    }
+
+    if (existingId) {
+      const guest = roomState.guests.get(existingId);
+      if (guest.socket && guest.socket !== socket) {
+        try {
+          guest.socket.close(4001, 'replaced');
+        } catch (error) {
+          /* ignorar */
+        }
+      }
+      guest.socket = socket;
+      guest.name = name || guest.name;
+      if (token) guest.token = token;
+      socket.meta = { role: 'guest', room: room, id: existingId };
+      relaySend(socket, {
+        t: 'joined',
+        id: existingId,
+        hostName: roomState.hostName,
+        resumed: true,
+        hostOnline: Boolean(roomState.host)
+      });
+      if (roomState.host) {
+        relaySend(roomState.host, {
+          t: 'peerOnline',
+          id: existingId,
+          name: guest.name
+        });
+      }
       return;
     }
 
+    if (roomState.guests.size >= RELAY_MAX_GUESTS) {
+      let evictId = null;
+      roomState.guests.forEach(function (guest, id) {
+        if (!evictId && !guest.socket) evictId = id;
+      });
+
+      if (!evictId) {
+        relayError(socket, 'full');
+        return;
+      }
+
+      roomState.guests.delete(evictId);
+      if (roomState.host) {
+        relaySend(roomState.host, {
+          t: 'peerLeave',
+          id: evictId,
+          reason: 'replaced'
+        });
+      }
+    }
+
     const id = `g-${crypto.randomBytes(6).toString('hex')}`;
-    const name = sanitizeRelayName(message.name);
-    roomState.guests.set(id, { socket: socket, name: name });
+    roomState.guests.set(id, {
+      socket: socket,
+      name: name,
+      token: token
+    });
     socket.meta = { role: 'guest', room: room, id: id };
-    relaySend(socket, { t: 'joined', id: id, hostName: roomState.hostName });
-    relaySend(roomState.host, { t: 'peerJoin', id: id, name: name });
+    relaySend(socket, {
+      t: 'joined',
+      id: id,
+      hostName: roomState.hostName,
+      hostOnline: Boolean(roomState.host)
+    });
+    if (roomState.host) {
+      relaySend(roomState.host, { t: 'peerJoin', id: id, name: name });
+    }
     return;
   }
 
@@ -1134,7 +1324,9 @@ function handleRelayMessage(socket, raw) {
     }
 
     if (meta.role === 'guest') {
-      relaySend(roomState.host, { t: 'msg', from: meta.id, data: data });
+      if (roomState.host) {
+        relaySend(roomState.host, { t: 'msg', from: meta.id, data: data });
+      }
       return;
     }
   }

@@ -149,3 +149,148 @@
     text-indent: 0.18em;
   }
 }
+
+/* ---------- Código da partida e avisos de ligação ---------- */
+
+.match-code {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 12px;
+  border: 2px dashed rgba(47, 127, 224, 0.38);
+  border-radius: 999px;
+  background: rgba(242, 248, 255, 0.96);
+  color: #174d8c;
+  font-size: 0.68rem;
+  font-weight: 900;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  box-shadow: 0 5px 12px rgba(16, 42, 67, 0.08);
+  user-select: all;
+}
+
+.match-code strong {
+  font-family: var(--font-title);
+  font-size: 0.92rem;
+  letter-spacing: 0.18em;
+  line-height: 1;
+}
+
+.connection-banner {
+  position: fixed;
+  top: clamp(10px, 2vw, 18px);
+  left: 50%;
+  z-index: 120;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: min(760px, calc(100vw - 24px));
+  padding: 12px 16px;
+  border: 2px solid rgba(255, 255, 255, 0.24);
+  border-radius: 18px;
+  background: rgba(11, 16, 36, 0.94);
+  color: #fff8e7;
+  box-shadow: 0 18px 44px rgba(5, 10, 26, 0.4);
+  transform: translateX(-50%);
+  backdrop-filter: blur(10px);
+  animation: connection-banner-in 0.25s ease both;
+}
+
+.connection-banner-copy {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.connection-banner-copy strong {
+  font-family: var(--font-title);
+  font-size: 0.95rem;
+  font-weight: 900;
+  letter-spacing: 0.02em;
+}
+
+.connection-banner-copy span {
+  color: rgba(255, 248, 231, 0.76);
+  font-size: 0.8rem;
+  line-height: 1.35;
+}
+
+.connection-banner-count {
+  flex: 0 0 auto;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: rgba(255, 122, 24, 0.2);
+  color: #ffd9b8;
+  font-size: 0.78rem;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+}
+
+.connection-banner-actions {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex: 0 0 auto;
+}
+
+.connection-banner-actions .btn {
+  width: auto;
+  margin: 0;
+  padding: 9px 14px;
+  font-size: 0.78rem;
+}
+
+.connection-banner.is-warning {
+  background: rgba(75, 36, 6, 0.95);
+}
+
+.connection-banner.is-ok {
+  background: rgba(7, 61, 45, 0.95);
+}
+
+.connection-banner.is-ok .connection-banner-count {
+  background: rgba(33, 211, 160, 0.2);
+  color: #baf7e3;
+}
+
+@keyframes connection-banner-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -12px);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+}
+
+@media (max-width: 640px) {
+  .connection-banner {
+    flex-wrap: wrap;
+    gap: 8px 10px;
+    padding: 10px 12px;
+  }
+
+  .connection-banner-copy {
+    flex-basis: calc(100% - 60px);
+  }
+
+  .connection-banner-actions {
+    width: 100%;
+    justify-content: flex-end;
+  }
+
+  .match-code {
+    position: fixed;
+    top: calc(env(safe-area-inset-top, 0px) + 72px);
+    right: 10px;
+    z-index: 45;
+    padding: 5px 9px;
+    font-size: 0.58rem;
+  }
+
+  .match-code strong {
+    font-size: 0.78rem;
+  }
+}

@@ -36,6 +36,7 @@ document.addEventListener('DOMContentLoaded', function () {
   ];
 
   const role = localStorage.getItem('onlineRole') === 'host' ? 'host' : 'guest';
+  let isHost = role === 'host';
   const myName = getMyName();
   const savedRoomCode = normalizeCode(localStorage.getItem('onlineRoomCode') || '');
   const words = window.STOP_WORDS || { categories: {}, names: [] };
@@ -64,6 +65,8 @@ document.addEventListener('DOMContentLoaded', function () {
 
   const MAX_GUEST_ATTEMPTS = 5;
   const RELAY_PATH = '/ws/relay';
+  const RECONNECT_GRACE_MS = 30000;
+  const RECONNECT_INTERVAL_MS = 1600;
   let peerOptions = { debug: 1, config: { iceServers: ICE_SERVERS } };
   let peerFallbackTried = false;
   let transportMode = 'peer';
@@ -104,6 +107,14 @@ document.addEventListener('DOMContentLoaded', function () {
   const onlinePlayerList = document.getElementById('online-player-list');
   const onlinePlayersLabel = document.getElementById('online-players-label');
   const startOnlineBtn = document.getElementById('start-online-btn');
+  const matchCodeEl = document.getElementById('match-code');
+  const matchCodeValue = document.getElementById('match-code-value');
+  const connectionBanner = document.getElementById('connection-banner');
+  const connectionBannerTitle = document.getElementById('connection-banner-title');
+  const connectionBannerMessage = document.getElementById('connection-banner-message');
+  const connectionBannerCount = document.getElementById('connection-banner-count');
+  const connectionContinueBtn = document.getElementById('connection-continue-btn');
+  const connectionLeaveBtn = document.getElementById('connection-leave-btn');
 
   let categories = loadCategories();
   let peer = null;
@@ -123,8 +134,8 @@ document.addEventListener('DOMContentLoaded', function () {
   let timerInterval = null;
   let finishTimer = null;
   let roundActive = false;
-  let myId = role === 'host' ? 'host' : '';
-  let players = role === 'host'
+  let myId = isHost ? 'host' : '';
+  let players = isHost
     ? [{ id: 'host', name: myName, score: 0, isHost: true, connected: true }]
     : [];
   let answersByPlayer = {};
@@ -134,6 +145,13 @@ document.addEventListener('DOMContentLoaded', function () {
   let readyPlayers = new Set();
   let roundModal = null;
   let typingTimer = null;
+  let lastRoundPayload = null;
+  let connectionPaused = false;
+  let bannerTimer = null;
+  let bannerDeadline = 0;
+  let noticeTimer = null;
+  const autoPlayers = new Set();
+  const disconnectTimers = new Map();
 
   setupOverlay();
 
@@ -143,7 +161,7 @@ document.addEventListener('DOMContentLoaded', function () {
       return null;
     })
     .then(function () {
-      if (role === 'host') {
+      if (isHost) {
         createHostPeer();
         return;
       }
@@ -208,6 +226,211 @@ document.addEventListener('DOMContentLoaded', function () {
     return code;
   }
 
+  function getClientToken(isHost) {
+    const key = isHost ? 'onlineHostToken' : 'onlineGuestToken';
+
+    try {
+      let token = localStorage.getItem(key);
+
+      if (!token) {
+        token =
+          typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+            ? crypto.randomUUID()
+            : Math.random().toString(36).slice(2) + Date.now().toString(36);
+        localStorage.setItem(key, token);
+      }
+
+      return token;
+    } catch (error) {
+      return 'token-' + Math.random().toString(36).slice(2);
+    }
+  }
+
+  function updateMatchCode() {
+    if (!matchCodeEl || !matchCodeValue) return;
+
+    if (roomCode && roomCode.length === 5) {
+      matchCodeValue.textContent = roomCode;
+      matchCodeEl.classList.remove('hidden');
+      return;
+    }
+
+    matchCodeEl.classList.add('hidden');
+  }
+
+  function stopBannerCountdown() {
+    if (bannerTimer) {
+      clearInterval(bannerTimer);
+      bannerTimer = null;
+    }
+    bannerDeadline = 0;
+  }
+
+  function startBannerCountdown(seconds) {
+    stopBannerCountdown();
+    const total = Math.max(0, Math.floor(Number(seconds) || 0));
+    bannerDeadline = Date.now() + total * 1000;
+
+    const tick = function () {
+      const remaining = Math.max(0, Math.ceil((bannerDeadline - Date.now()) / 1000));
+      if (connectionBannerCount) connectionBannerCount.textContent = remaining + 's';
+      if (remaining <= 0) stopBannerCountdown();
+    };
+
+    if (connectionBannerCount) {
+      connectionBannerCount.classList.remove('hidden');
+      connectionBannerCount.textContent = total + 's';
+    }
+    tick();
+    if (total > 0) bannerTimer = window.setInterval(tick, 1000);
+  }
+
+  function showConnectionNotice(title, message, options) {
+    if (!connectionBanner) return;
+    const config = options || {};
+
+    if (noticeTimer) {
+      clearTimeout(noticeTimer);
+      noticeTimer = null;
+    }
+
+    connectionBanner.classList.remove('hidden', 'is-ok', 'is-warning');
+    if (config.tone === 'ok') connectionBanner.classList.add('is-ok');
+    if (config.tone === 'warning') connectionBanner.classList.add('is-warning');
+
+    if (connectionBannerTitle) connectionBannerTitle.textContent = title;
+    if (connectionBannerMessage) connectionBannerMessage.textContent = message;
+
+    if (connectionContinueBtn) {
+      connectionContinueBtn.classList.toggle('hidden', Boolean(config.hideContinue));
+    }
+    if (connectionLeaveBtn) {
+      connectionLeaveBtn.classList.toggle('hidden', Boolean(config.hideLeave));
+    }
+
+    if (config.countdown) {
+      startBannerCountdown(config.countdown);
+    } else {
+      stopBannerCountdown();
+      if (connectionBannerCount) connectionBannerCount.classList.add('hidden');
+    }
+
+    if (config.autoHide) {
+      noticeTimer = window.setTimeout(function () {
+        hideConnectionNotice();
+      }, config.autoHide);
+    }
+  }
+
+  function hideConnectionNotice() {
+    if (noticeTimer) {
+      clearTimeout(noticeTimer);
+      noticeTimer = null;
+    }
+    stopBannerCountdown();
+    if (connectionBanner) connectionBanner.classList.add('hidden');
+  }
+
+  function setConnectionPaused(paused) {
+    connectionPaused = Boolean(paused);
+    if (turnHint && connectionPaused) {
+      turnHint.textContent = tr('online.reconnectingMessage');
+    }
+  }
+
+  function hostSnapshotKey() {
+    return 'kwehaHostGame_' + roomCode;
+  }
+
+  function saveHostSnapshot() {
+    if (!isHost || !roomCode || roomCode.length !== 5 || gameOver) return;
+
+    try {
+      localStorage.setItem(
+        hostSnapshotKey(),
+        JSON.stringify({
+          roomCode: roomCode,
+          lobbyStarted: lobbyStarted,
+          round: round,
+          letter: letter,
+          usedLetters: usedLetters,
+          maxRounds: maxRounds,
+          categories: categories,
+          players: publicPlayers(),
+          myId: myId,
+          roundActive: roundActive,
+          timer: timer,
+          savedAt: Date.now()
+        })
+      );
+      localStorage.setItem('onlineRoomCode', roomCode);
+    } catch (error) {
+      /* armazenamento indisponível */
+    }
+  }
+
+  function readHostSnapshot() {
+    if (!roomCode || roomCode.length !== 5) return null;
+
+    try {
+      const raw = localStorage.getItem(hostSnapshotKey());
+      if (!raw) return null;
+      const snapshot = JSON.parse(raw);
+      if (!snapshot || snapshot.roomCode !== roomCode) return null;
+      return snapshot;
+    } catch (error) {
+      return null;
+    }
+  }
+
+  function clearHostSnapshot() {
+    try {
+      if (roomCode) localStorage.removeItem(hostSnapshotKey());
+      localStorage.removeItem('onlineRoomCode');
+    } catch (error) {
+      /* armazenamento indisponível */
+    }
+  }
+
+  function restoreHostSnapshot(snapshot) {
+    if (!snapshot) return false;
+
+    categories = sanitizeCategories(snapshot.categories || categories);
+    maxRounds = sanitizeMaxRounds(snapshot.maxRounds, maxRounds);
+    lobbyStarted = Boolean(snapshot.lobbyStarted);
+    round = Math.max(0, Number(snapshot.round) || 0);
+    letter = String(snapshot.letter || '').toUpperCase().slice(0, 1);
+    usedLetters = Array.isArray(snapshot.usedLetters)
+      ? snapshot.usedLetters.filter(function (item) {
+          return LETTERS.includes(String(item || '').toUpperCase().slice(0, 1));
+        })
+      : [];
+    players = sanitizePlayers(snapshot.players);
+    const snapshotId = String(snapshot.myId || 'host');
+    myId = players.some(function (player) {
+      return player.id === snapshotId;
+    })
+      ? snapshotId
+      : 'host';
+
+    if (!players.some(function (player) { return player.id === myId; })) {
+      players.unshift({ id: myId, name: myName, score: 0, isHost: true, connected: true });
+    }
+
+    players.forEach(function (player) {
+      player.isHost = player.id === myId;
+      if (player.id === myId) player.connected = true;
+    });
+
+    roundActive = Boolean(snapshot.roundActive);
+    timer = Math.max(1, Math.min(ROUND_TIME, Number(snapshot.timer) || ROUND_TIME));
+    return true;
+  }
+
+  function updateMatchCodeFromRoom() {
+    updateMatchCode();
+  }
+
   function setupOverlay() {
     overlay.classList.remove('hidden');
     cancelBtn.addEventListener('click', leaveOnline);
@@ -231,9 +454,17 @@ document.addEventListener('DOMContentLoaded', function () {
 
     surrenderBtn.addEventListener('click', surrender);
 
-    cancelBtn.textContent = tr('common.cancel');
+    if (connectionContinueBtn) {
+      connectionContinueBtn.addEventListener('click', continueConnection);
+    }
+    if (connectionLeaveBtn) {
+      connectionLeaveBtn.addEventListener('click', leaveMatchFromBanner);
+    }
 
-    if (role === 'host') {
+    cancelBtn.textContent = tr('common.cancel');
+    updateMatchCode();
+
+    if (isHost) {
       overlayTitle.textContent = tr('online.createRoomTitle');
       overlaySubtitle.textContent = tr('online.shareCode');
       hostPanel.classList.remove('hidden');
@@ -436,10 +667,102 @@ document.addEventListener('DOMContentLoaded', function () {
     );
     this._room = this._isHost ? String(peerId).slice(PEER_PREFIX.length) : '';
     this._socket = null;
+    this._token = getClientToken(this._isHost);
+    this._everJoined = false;
+    this._everOpened = false;
+    this._offline = false;
+    this._reconnectDeadline = 0;
+    this._reconnectTimer = null;
+    this._finalTimer = null;
     this._openSocket();
   }
 
+  RelayPeer.prototype._clearReconnectTimers = function () {
+    if (this._reconnectTimer) {
+      clearTimeout(this._reconnectTimer);
+      this._reconnectTimer = null;
+    }
+    if (this._finalTimer) {
+      clearTimeout(this._finalTimer);
+      this._finalTimer = null;
+    }
+  };
+
+  RelayPeer.prototype._resetReconnect = function () {
+    this._clearReconnectTimers();
+    this._offline = false;
+    this._reconnectDeadline = 0;
+  };
+
+  RelayPeer.prototype._finalClose = function () {
+    if (this._closed) return;
+    this._closed = true;
+    this._clearReconnectTimers();
+    if (this._connection) this._connection._markClosed();
+    this._connections.forEach(function (connection) {
+      connection._markClosed();
+    });
+    this._connections.clear();
+    this._emit('close');
+  };
+
+  RelayPeer.prototype._scheduleReconnect = function () {
+    if (this._closed || this._reconnectTimer) return;
+
+    const now = Date.now();
+    const remaining = this._reconnectDeadline - now;
+
+    if (remaining <= 0) {
+      this._finalClose();
+      return;
+    }
+
+    this._reconnectTimer = window.setTimeout(() => {
+      this._reconnectTimer = null;
+      if (this._closed) return;
+      if (Date.now() >= this._reconnectDeadline) {
+        this._finalClose();
+        return;
+      }
+      this._openSocket();
+    }, Math.min(RECONNECT_INTERVAL_MS, remaining));
+  };
+
+  RelayPeer.prototype._handleDisconnect = function () {
+    if (this._closed) return;
+    this._socket = null;
+
+    if (!this._reconnectDeadline) {
+      this._reconnectDeadline = Date.now() + RECONNECT_GRACE_MS;
+      this._offline = true;
+      this._emit('reconnecting', {
+        grace: RECONNECT_GRACE_MS,
+        deadline: this._reconnectDeadline
+      });
+      this._finalTimer = window.setTimeout(() => {
+        this._finalTimer = null;
+        if (!this._closed && Date.now() >= this._reconnectDeadline) {
+          this._finalClose();
+        }
+      }, RECONNECT_GRACE_MS + 250);
+    }
+
+    this._scheduleReconnect();
+  };
+
   RelayPeer.prototype._openSocket = function () {
+    if (this._closed) return;
+
+    if (this._socket) {
+      if (this._socket.readyState === 0) return;
+      if (this._socket.readyState === 1) return;
+      try {
+        this._socket.close();
+      } catch (error) {
+        /* ignorar */
+      }
+    }
+
     const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
     const url = protocol + '//' + window.location.host + RELAY_PATH;
     let socket;
@@ -447,43 +770,52 @@ document.addEventListener('DOMContentLoaded', function () {
     try {
       socket = new WebSocket(url);
     } catch (error) {
-      this._emit('error', { type: 'network' });
+      this._handleDisconnect();
       return;
     }
 
     this._socket = socket;
 
     socket.addEventListener('open', () => {
-      if (this._closed) return;
+      if (this._closed || this._socket !== socket) return;
 
       const queue = this._queue;
       this._queue = [];
 
       if (this._isHost) {
-        this._send({ t: 'host', room: this._room, name: myName });
+        this._send({
+          t: 'host',
+          room: this._room,
+          name: myName,
+          token: this._token
+        });
+      } else if (this._everJoined && this._room) {
+        this._send({
+          t: 'join',
+          room: this._room,
+          name: myName,
+          token: this._token
+        });
       }
 
       queue.forEach((payload) => this._send(payload));
 
-      if (!this._isHost) this._emit('open');
+      if (!this._isHost && !this._everJoined) this._emit('open');
     });
 
-    socket.addEventListener('message', (event) => this._onMessage(event));
+    socket.addEventListener('message', (event) => {
+      if (this._socket === socket) this._onMessage(event);
+    });
 
     socket.addEventListener('error', () => {
-      if (!this._closed) this._emit('error', { type: 'network' });
+      if (!this._closed && this._socket === socket) {
+        this._emit('error', { type: 'network' });
+      }
     });
 
     socket.addEventListener('close', () => {
-      if (this._closed) return;
-      this._closed = true;
-
-      if (this._connection) this._connection._markClosed();
-      this._connections.forEach((connection) => connection._markClosed());
-      this._connections.clear();
-
-      this._emit('error', { type: 'network' });
-      this._emit('close');
+      if (this._closed || this._socket !== socket) return;
+      this._handleDisconnect();
     });
   };
 
@@ -509,6 +841,34 @@ document.addEventListener('DOMContentLoaded', function () {
     return 'network';
   };
 
+  RelayPeer.prototype._syncHostConnections = function (guests) {
+    const list = Array.isArray(guests) ? guests : [];
+    const ids = new Set();
+
+    list.forEach((guest) => {
+      const id = String(guest && guest.id ? guest.id : '');
+      if (!id) return;
+      ids.add(id);
+
+      let connection = this._connections.get(id);
+
+      if (!connection) {
+        connection = new RelayConnection(this, id, true);
+        this._connections.set(id, connection);
+        this._emit('connection', connection);
+      }
+
+      connection._markOpen();
+    });
+
+    Array.from(this._connections.keys()).forEach((id) => {
+      if (ids.has(id)) return;
+      const connection = this._connections.get(id);
+      this._connections.delete(id);
+      if (connection) connection._markClosed();
+    });
+  };
+
   RelayPeer.prototype._onMessage = function (event) {
     let message;
 
@@ -521,17 +881,50 @@ document.addEventListener('DOMContentLoaded', function () {
     if (!message || typeof message.t !== 'string') return;
 
     switch (message.t) {
-      case 'hosted':
+      case 'hosted': {
+        const resumed = Boolean(message.resumed);
+        this._resetReconnect();
+        this._everJoined = true;
+
+        if (resumed) {
+          this._syncHostConnections(message.guests || []);
+          this._everOpened = true;
+          this._emit('resume', {
+            room: message.room || this._room,
+            guests: Array.isArray(message.guests) ? message.guests : []
+          });
+          break;
+        }
+
+        if (this._everOpened) {
+          this._emit('resumeFailed');
+          break;
+        }
+
+        this._everOpened = true;
         this._emit('open');
         break;
+      }
 
-      case 'joined':
+      case 'joined': {
+        const resumed = Boolean(message.resumed);
+        this._resetReconnect();
+        this._everJoined = true;
+
         if (!this._connection) {
           this._connection = new RelayConnection(this, message.id, false);
         }
         this._connection._setId(message.id);
         this._connection._markOpen();
+
+        if (resumed) {
+          this._emit('reconnected', {
+            id: message.id,
+            hostOnline: message.hostOnline !== false
+          });
+        }
         break;
+      }
 
       case 'peerJoin': {
         const connection = new RelayConnection(this, message.id, true);
@@ -550,9 +943,56 @@ document.addEventListener('DOMContentLoaded', function () {
         break;
       }
 
+      case 'peerOffline': {
+        const connection = this._connections.get(message.id);
+        if (connection) connection._emit('offline', message);
+        this._emit('peerOffline', message);
+        break;
+      }
+
+      case 'peerOnline': {
+        const connection = this._connections.get(message.id);
+        if (connection) connection._emit('online', message);
+        this._emit('peerOnline', message);
+        break;
+      }
+
+      case 'hostOffline':
+        this._emit('hostOffline', {
+          grace: Number(message.grace) || RECONNECT_GRACE_MS
+        });
+        break;
+
+      case 'hostOnline':
+        this._emit('hostOnline');
+        break;
+
+      case 'hostChanged':
+        this._emit('hostChanged', { name: String(message.name || '') });
+        break;
+
+      case 'promoted': {
+        this._isHost = true;
+        this._room = String(message.room || this._room);
+        this._resetReconnect();
+        this._everOpened = true;
+
+        if (this._connection) {
+          this._connection._markClosed();
+          this._connection = null;
+        }
+
+        this._syncHostConnections(message.guests || []);
+        this._emit('promoted', {
+          room: this._room,
+          hostName: String(message.hostName || myName),
+          guests: Array.isArray(message.guests) ? message.guests : []
+        });
+        break;
+      }
+
       case 'hostLeft':
-        if (this._connection) this._connection._markClosed();
-        this._emit('close');
+        this._emit('hostOffline', { grace: RECONNECT_GRACE_MS });
         break;
 
       case 'msg':
@@ -601,12 +1041,59 @@ document.addEventListener('DOMContentLoaded', function () {
     if (!this._connection) {
       this._connection = new RelayConnection(this, '', false);
     }
-    this._send({ t: 'join', room: this._room, name: myName });
+    this._send({
+      t: 'join',
+      room: this._room,
+      name: myName,
+      token: this._token
+    });
     return this._connection;
+  };
+
+  RelayPeer.prototype.isConnected = function () {
+    return Boolean(
+      this._socket &&
+      this._socket.readyState === 1 &&
+      (this._isHost ? this._everOpened : this._everJoined)
+    );
+  };
+
+  RelayPeer.prototype.reconnectNow = function () {
+    if (this._closed) return;
+
+    if (this._socket && this._socket.readyState === 1) {
+      if (this._everOpened || this._everJoined) return;
+      if (this._isHost) {
+        this._send({
+          t: 'host',
+          room: this._room,
+          name: myName,
+          token: this._token
+        });
+      } else {
+        this._send({
+          t: 'join',
+          room: this._room,
+          name: myName,
+          token: this._token
+        });
+      }
+      return;
+    }
+
+    if (this._socket && this._socket.readyState === 0) return;
+
+    this._clearReconnectTimers();
+    if (!this._reconnectDeadline) {
+      this._reconnectDeadline = Date.now() + RECONNECT_GRACE_MS;
+    }
+    this._offline = true;
+    this._openSocket();
   };
 
   RelayPeer.prototype.destroy = function () {
     this._closed = true;
+    this._clearReconnectTimers();
     if (this._socket) {
       try {
         this._socket.close();
@@ -629,7 +1116,14 @@ document.addEventListener('DOMContentLoaded', function () {
 
     hostPeer.on('open', function () {
       hostReady = true;
+      roomCode = code;
       codeDisplay.textContent = code;
+      try {
+        localStorage.setItem('onlineRoomCode', code);
+      } catch (error) {
+        /* armazenamento indisponível */
+      }
+      updateMatchCode();
       statusEl.classList.remove('is-error');
       overlayTitle.textContent = tr('online.createRoomTitle');
       overlaySubtitle.textContent = tr('online.shareCode');
@@ -638,6 +1132,77 @@ document.addEventListener('DOMContentLoaded', function () {
       onlineLobby.classList.remove('hidden');
       players = [{ id: 'host', name: myName, score: 0, isHost: true, connected: true }];
       updateLobbyUI();
+      saveHostSnapshot();
+    });
+
+    hostPeer.on('resume', function (info) {
+      hostReady = true;
+      roomCode = String(info.room || roomCode);
+      codeDisplay.textContent = roomCode;
+      updateMatchCode();
+
+      const snapshot = readHostSnapshot();
+      const restored = restoreHostSnapshot(snapshot);
+
+      if (!restored) {
+        players = [{ id: 'host', name: myName, score: 0, isHost: true, connected: true }];
+      }
+
+      reconcileHostGuests(info.guests || []);
+      setConnectionPaused(false);
+      updateScoreboard();
+      updateLobbyUI();
+      updateRoundPill();
+
+      if (!lobbyStarted) {
+        overlay.classList.remove('hidden');
+        hostPanel.classList.remove('hidden');
+        guestPanel.classList.add('hidden');
+        onlineLobby.classList.remove('hidden');
+        statusEl.classList.remove('is-error');
+        broadcastLobby();
+        hideConnectionNotice();
+        return;
+      }
+
+      hideOverlay();
+      resumeHostMatch();
+      showConnectionNotice(
+        tr('online.reconnectedTitle'),
+        tr('online.reconnectedMessage'),
+        { tone: 'ok', autoHide: 2600, hideContinue: true, hideLeave: true }
+      );
+    });
+
+    hostPeer.on('reconnecting', function () {
+      hostReady = false;
+      saveHostSnapshot();
+      setConnectionPaused(true);
+      showConnectionNotice(
+        tr('online.reconnectingTitle'),
+        tr('online.reconnectingMessage'),
+        { tone: 'warning', countdown: RECONNECT_GRACE_MS / 1000 }
+      );
+      updateLobbyUI();
+    });
+
+    hostPeer.on('resumeFailed', function () {
+      setConnectionPaused(true);
+      showConnectionNotice(
+        tr('online.resumeFailedTitle'),
+        tr('online.resumeFailedMessage'),
+        { tone: 'warning', hideContinue: false }
+      );
+    });
+
+    hostPeer.on('close', function () {
+      if (leaving || gameOver) return;
+      setConnectionPaused(true);
+      showConnectionNotice(
+        tr('online.resumeFailedTitle'),
+        tr('online.resumeFailedMessage'),
+        { tone: 'warning' }
+      );
     });
 
     hostPeer.on('connection', function (connection) {
@@ -647,15 +1212,27 @@ document.addEventListener('DOMContentLoaded', function () {
     hostPeer.on('error', function (error) {
       if (leaving || gameOver) return;
 
-      if (error && error.type === 'unavailable-id' && tryNumber < 8) {
-        try {
-          hostPeer.destroy();
-        } catch (destroyError) {
-          /* ignorar */
+      if (error && error.type === 'unavailable-id') {
+        if (hostReady || lobbyStarted) {
+          setConnectionPaused(true);
+          showConnectionNotice(
+            tr('online.resumeFailedTitle'),
+            tr('online.resumeFailedMessage'),
+            { tone: 'warning' }
+          );
+          return;
         }
 
-        roomCode = generateRoomCode();
-        createHostPeer(tryNumber + 1);
+        if (tryNumber < 8) {
+          try {
+            hostPeer.destroy();
+          } catch (destroyError) {
+            /* ignorar */
+          }
+
+          roomCode = generateRoomCode();
+          createHostPeer(tryNumber + 1);
+        }
         return;
       }
 
@@ -679,12 +1256,94 @@ document.addEventListener('DOMContentLoaded', function () {
       }
 
       if (lobbyStarted) {
-        showDisconnected();
+        setConnectionPaused(true);
+        showConnectionNotice(
+          tr('online.reconnectingTitle'),
+          tr('online.reconnectingMessage'),
+          { tone: 'warning', countdown: RECONNECT_GRACE_MS / 1000 }
+        );
         return;
       }
 
       showLobbyError(tr('online.createFailed'));
     });
+  }
+
+  function reconcileHostGuests(guests) {
+    const list = Array.isArray(guests) ? guests : [];
+    const ids = new Set();
+
+    list.forEach(function (guest) {
+      const id = String(guest && guest.id ? guest.id : '');
+      if (!id) return;
+      ids.add(id);
+
+      let player = players.find(function (item) { return item.id === id; });
+      if (!player) {
+        player = {
+          id: id,
+          name: String(guest.name || tr('online.guestName')).slice(0, 18),
+          score: 0,
+          isHost: false,
+          connected: guest.online !== false
+        };
+        players.push(player);
+      }
+
+      player.name = String(guest.name || player.name).slice(0, 18);
+      player.connected = guest.online !== false;
+
+      if (player.connected) {
+        autoPlayers.delete(id);
+        clearDisconnectTimer(id);
+      } else if (lobbyStarted) {
+        scheduleAutoPlay(id, player.name);
+      }
+    });
+
+    players = players.filter(function (player) {
+      return player.id === myId || ids.has(player.id);
+    });
+
+    if (!players.some(function (player) { return player.id === myId; })) {
+      players.unshift({ id: myId, name: myName, score: 0, isHost: true, connected: true });
+    }
+
+    players.forEach(function (player) {
+      player.isHost = player.id === myId;
+    });
+  }
+
+  function resumeHostMatch() {
+    setConnectionPaused(false);
+
+    if (!lobbyStarted || gameOver) return;
+
+    if (roundActive) {
+      const remaining = Math.max(1, Math.min(ROUND_TIME, timer));
+      prepareRound(round, letter, remaining);
+      sendAll({
+        type: 'roundStart',
+        round: round,
+        letter: letter,
+        categories: categories,
+        maxRounds: maxRounds,
+        timeLeft: remaining
+      });
+    } else {
+      sendAll({
+        type: 'hostResume',
+        round: round,
+        letter: letter,
+        categories: categories,
+        maxRounds: maxRounds,
+        players: publicPlayers(),
+        roundActive: false
+      });
+      broadcastLobby();
+    }
+
+    saveHostSnapshot();
   }
 
   function connectToHost(value) {
@@ -709,7 +1368,14 @@ document.addEventListener('DOMContentLoaded', function () {
       return;
     }
 
+    isHost = false;
     roomCode = code;
+    try {
+      localStorage.setItem('onlineRoomCode', code);
+    } catch (error) {
+      /* armazenamento indisponível */
+    }
+    updateMatchCode();
     statusEl.classList.remove('is-error');
     statusEl.textContent = tr('online.connectingToRoom', { code: code });
     codeInput.value = code;
@@ -735,13 +1401,13 @@ document.addEventListener('DOMContentLoaded', function () {
 
     function handleFailure(error) {
       if (handled || leaving || gameOver) return;
-      handled = true;
-      window.clearTimeout(connectTimeout);
 
-      if (guestConnected) {
-        showDisconnected();
+      if (guestConnected || guestPeer._offline) {
         return;
       }
+
+      handled = true;
+      window.clearTimeout(connectTimeout);
 
       if (
         error &&
@@ -770,6 +1436,16 @@ document.addEventListener('DOMContentLoaded', function () {
         return;
       }
 
+      if (lobbyStarted) {
+        setConnectionPaused(true);
+        showConnectionNotice(
+          tr('online.reconnectingTitle'),
+          tr('online.reconnectingMessage'),
+          { tone: 'warning', countdown: RECONNECT_GRACE_MS / 1000 }
+        );
+        return;
+      }
+
       showLobbyError(tr('online.joinFailed'));
     }
 
@@ -785,6 +1461,96 @@ document.addEventListener('DOMContentLoaded', function () {
       window.clearTimeout(connectTimeout);
       conn = guestPeer.connect(PEER_PREFIX + code, { reliable: true });
       wireConnection(conn, false);
+    });
+
+    guestPeer.on('connection', function (connection) {
+      wireConnection(connection, true);
+    });
+
+    guestPeer.on('reconnecting', function () {
+      setConnectionPaused(true);
+      showConnectionNotice(
+        tr('online.reconnectingTitle'),
+        tr('online.reconnectingMessage'),
+        { tone: 'warning', countdown: RECONNECT_GRACE_MS / 1000 }
+      );
+    });
+
+    guestPeer.on('reconnected', function (info) {
+      guestConnected = true;
+      setConnectionPaused(false);
+      hideOverlay();
+      showConnectionNotice(
+        tr('online.reconnectedTitle'),
+        tr('online.reconnectedMessage'),
+        { tone: 'ok', autoHide: 2600, hideContinue: true, hideLeave: true }
+      );
+      if (info && info.hostOnline === false) {
+        setConnectionPaused(true);
+        showConnectionNotice(
+          tr('online.hostOfflineTitle'),
+          tr('online.hostOfflineMessage'),
+          { tone: 'warning', countdown: RECONNECT_GRACE_MS / 1000 }
+        );
+      } else if (conn && conn.open) {
+        safeSend(conn, { type: 'syncRequest' });
+      }
+    });
+
+    guestPeer.on('hostOffline', function (info) {
+      setConnectionPaused(true);
+      showConnectionNotice(
+        tr('online.hostOfflineTitle'),
+        tr('online.hostOfflineMessage'),
+        {
+          tone: 'warning',
+          countdown: Math.max(1, Math.round((info.grace || RECONNECT_GRACE_MS) / 1000))
+        }
+      );
+    });
+
+    guestPeer.on('hostOnline', function () {
+      setConnectionPaused(false);
+      showConnectionNotice(
+        tr('online.hostOnlineTitle'),
+        tr('online.hostOnlineMessage'),
+        { tone: 'ok', autoHide: 2600, hideContinue: true, hideLeave: true }
+      );
+      if (conn && conn.open) safeSend(conn, { type: 'syncRequest' });
+    });
+
+    guestPeer.on('hostChanged', function (info) {
+      setConnectionPaused(true);
+      showConnectionNotice(
+        tr('online.hostChangedTitle'),
+        tr('online.hostChangedMessage', { name: info.name || tr('online.hostName') }),
+        { tone: 'warning', hideContinue: true, hideLeave: true }
+      );
+    });
+
+    guestPeer.on('promoted', function (info) {
+      becomeHost(info);
+    });
+
+    guestPeer.on('resumeFailed', function () {
+      setConnectionPaused(true);
+      showConnectionNotice(
+        tr('online.resumeFailedTitle'),
+        tr('online.resumeFailedMessage'),
+        { tone: 'warning' }
+      );
+    });
+
+    guestPeer.on('close', function () {
+      if (leaving || gameOver) return;
+      guestConnected = false;
+      conn = null;
+      setConnectionPaused(true);
+      showConnectionNotice(
+        tr('online.reconnectingTitle'),
+        tr('online.reconnectExpired'),
+        { tone: 'warning', hideContinue: false }
+      );
     });
 
     guestPeer.on('error', handleFailure);
@@ -828,10 +1594,31 @@ document.addEventListener('DOMContentLoaded', function () {
       handleMessage(message, connection);
     });
 
+    if (hostSide) {
+      connection.on('offline', function (message) {
+        if (gameOver || leaving) return;
+        markPlayerOffline(connection.peer, message && message.name, message && message.grace);
+      });
+
+      connection.on('online', function (message) {
+        if (gameOver || leaving) return;
+        markPlayerOnline(connection.peer, message && message.name);
+      });
+
+      connection.on('leave', function (message) {
+        if (gameOver || leaving) return;
+        handlePeerLeave(connection.peer, message && message.reason);
+      });
+    }
+
     connection.on('close', function () {
       if (hostSide) {
-        hostConns.delete(connection.peer);
-        removePlayer(connection.peer, true);
+        if (hostConns.get(connection.peer) === connection) {
+          hostConns.delete(connection.peer);
+        }
+        if (!gameOver && !leaving && lobbyStarted) {
+          markPlayerOffline(connection.peer);
+        }
         return;
       }
 
@@ -840,14 +1627,24 @@ document.addEventListener('DOMContentLoaded', function () {
         guestConnected = false;
 
         if (!gameOver && !leaving) {
-          showDisconnected();
+          setConnectionPaused(true);
+          showConnectionNotice(
+            tr('online.reconnectingTitle'),
+            tr('online.reconnectExpired'),
+            { tone: 'warning', hideContinue: false }
+          );
         }
       }
     });
 
     connection.on('error', function () {
       if (!hostSide && conn === connection && !gameOver && !leaving) {
-        showDisconnected();
+        setConnectionPaused(true);
+        showConnectionNotice(
+          tr('online.reconnectingTitle'),
+          tr('online.reconnectingMessage'),
+          { tone: 'warning', countdown: RECONNECT_GRACE_MS / 1000 }
+        );
       }
     });
   }
@@ -855,7 +1652,7 @@ document.addEventListener('DOMContentLoaded', function () {
   function handleMessage(message, connection) {
     if (!message || typeof message.type !== 'string') return;
 
-    if (role === 'host') {
+    if (isHost) {
       handleHostMessage(message, connection);
       return;
     }
@@ -869,6 +1666,10 @@ document.addEventListener('DOMContentLoaded', function () {
         handleJoin(message, connection);
         break;
 
+      case 'syncRequest':
+        sendStateTo(connection);
+        break;
+
       case 'draft':
         if (!roundActive || submitted.has(connection.peer)) return;
         answersByPlayer[connection.peer] = sanitizeAnswers(message.answers);
@@ -879,6 +1680,7 @@ document.addEventListener('DOMContentLoaded', function () {
         answersByPlayer[connection.peer] = sanitizeAnswers(message.answers);
         penalties[connection.peer] = clampPenalty(message.penalty);
         submitted.add(connection.peer);
+        autoPlayers.delete(connection.peer);
         if (message.manual) {
           playSound('stop');
           sendAllExcept(connection.peer, { type: 'stopSound' });
@@ -903,8 +1705,47 @@ document.addEventListener('DOMContentLoaded', function () {
         break;
 
       case 'surrender':
-        removePlayer(connection.peer, true);
+        markPlayerOffline(connection.peer);
         break;
+    }
+  }
+
+  function sendStateTo(connection) {
+    if (!connection || !connection.open) return;
+
+    safeSend(connection, {
+      type: 'state',
+      players: publicPlayers(),
+      categories: categories,
+      maxRounds: maxRounds,
+      round: round,
+      letter: letter,
+      roundActive: roundActive,
+      lobbyStarted: lobbyStarted
+    });
+
+    if (!lobbyStarted || gameOver) return;
+
+    if (roundActive) {
+      safeSend(connection, {
+        type: 'roundStart',
+        round: round,
+        letter: letter,
+        categories: categories,
+        maxRounds: maxRounds,
+        timeLeft: Math.max(1, timer)
+      });
+    } else {
+      safeSend(connection, {
+        type: 'hostResume',
+        round: round,
+        letter: letter,
+        categories: categories,
+        maxRounds: maxRounds,
+        players: publicPlayers(),
+        roundActive: false
+      });
+      if (lastRoundPayload) safeSend(connection, lastRoundPayload);
     }
   }
 
@@ -922,10 +1763,17 @@ document.addEventListener('DOMContentLoaded', function () {
         guestPanel.classList.add('hidden');
         onlineLobby.classList.remove('hidden');
         updateLobbyUI();
+        if (message.lobbyStarted) {
+          lobbyStarted = true;
+          hideOverlay();
+          if (liveProgress) liveProgress.classList.remove('hidden');
+        }
         break;
 
       case 'lobby':
         if (lobbyStarted) return;
+        setConnectionPaused(false);
+        hideConnectionNotice();
         players = sanitizePlayers(message.players);
         categories = sanitizeCategories(message.categories);
         maxRounds = sanitizeMaxRounds(message.maxRounds, maxRounds);
@@ -933,9 +1781,90 @@ document.addEventListener('DOMContentLoaded', function () {
         updateLobbyUI();
         break;
 
+      case 'state':
+        players = sanitizePlayers(message.players);
+        categories = sanitizeCategories(message.categories);
+        maxRounds = sanitizeMaxRounds(message.maxRounds, maxRounds);
+        round = Math.max(0, Number(message.round) || round);
+        letter = String(message.letter || letter).toUpperCase().slice(0, 1);
+        lobbyStarted = Boolean(message.lobbyStarted);
+        updateScoreboard();
+        updateRoundPill();
+        updateLobbyUI();
+        if (lobbyStarted) hideOverlay();
+        break;
+
+      case 'hostResume':
+        lobbyStarted = true;
+        round = Math.max(0, Number(message.round) || round);
+        letter = String(message.letter || letter).toUpperCase().slice(0, 1);
+        categories = sanitizeCategories(message.categories || categories);
+        maxRounds = sanitizeMaxRounds(message.maxRounds, maxRounds);
+        if (Array.isArray(message.players)) {
+          players = sanitizePlayers(message.players);
+        }
+        roundActive = false;
+        setConnectionPaused(false);
+        hideConnectionNotice();
+        hideOverlay();
+        updateScoreboard();
+        updateRoundPill();
+        updateRoundHint();
+        break;
+
       case 'roundStart':
         beginRound(message);
         break;
+
+      case 'playerOffline': {
+        const offline = players.find(function (player) {
+          return player.id === message.id;
+        });
+        if (offline) offline.connected = false;
+        updateScoreboard();
+        updateLobbyUI();
+        showConnectionNotice(
+          tr('online.playerOfflineTitle', { name: message.name || tr('online.opponentName') }),
+          tr('online.playerOfflineMessage', { name: message.name || tr('online.opponentName') }),
+          {
+            tone: 'warning',
+            countdown: Math.max(1, Math.round((Number(message.grace) || RECONNECT_GRACE_MS) / 1000))
+          }
+        );
+        break;
+      }
+
+      case 'playerOnline': {
+        const online = players.find(function (player) {
+          return player.id === message.id;
+        });
+        if (online) {
+          online.connected = true;
+          online.auto = false;
+        }
+        updateScoreboard();
+        updateLobbyUI();
+        showConnectionNotice(
+          tr('online.playerOnlineTitle', { name: message.name || tr('online.opponentName') }),
+          tr('online.playerOnlineMessage', { name: message.name || tr('online.opponentName') }),
+          { tone: 'ok', autoHide: 2600, hideContinue: true, hideLeave: true }
+        );
+        break;
+      }
+
+      case 'playerAuto': {
+        const auto = players.find(function (player) {
+          return player.id === message.id;
+        });
+        if (auto) auto.auto = true;
+        updateScoreboard();
+        showConnectionNotice(
+          tr('online.playerAutoTitle', { name: message.name || tr('online.opponentName') }),
+          tr('online.playerAutoMessage', { name: message.name || tr('online.opponentName') }),
+          { tone: 'warning', autoHide: 4200, hideContinue: true, hideLeave: true }
+        );
+        break;
+      }
 
       case 'roundEnd':
         finishRoundFromHost(message);
@@ -979,6 +1908,30 @@ document.addEventListener('DOMContentLoaded', function () {
   }
 
   function handleJoin(message, connection) {
+    const name = String(message.name || tr('online.guestName')).trim().slice(0, 18) ||
+      tr('online.guestName');
+    const existing = players.find(function (player) {
+      return player.id === connection.peer;
+    });
+
+    if (existing) {
+      hostConns.set(connection.peer, connection);
+      markPlayerOnline(connection.peer, name);
+      safeSend(connection, {
+        type: 'welcome',
+        you: connection.peer,
+        players: publicPlayers(),
+        categories: categories,
+        maxRounds: maxRounds,
+        lobbyStarted: lobbyStarted,
+        resumed: true
+      });
+      sendStateTo(connection);
+      broadcastLobby();
+      updateLobbyUI();
+      return;
+    }
+
     if (lobbyStarted || gameOver) {
       hostConns.delete(connection.peer);
       safeSend(connection, { type: 'started' });
@@ -1005,13 +1958,6 @@ document.addEventListener('DOMContentLoaded', function () {
       return;
     }
 
-    if (players.some(function (player) { return player.id === connection.peer; })) {
-      return;
-    }
-
-    const name = String(message.name || tr('online.guestName')).trim().slice(0, 18) ||
-      tr('online.guestName');
-
     players.push({
       id: connection.peer,
       name: name,
@@ -1026,14 +1972,16 @@ document.addEventListener('DOMContentLoaded', function () {
       you: connection.peer,
       players: publicPlayers(),
       categories: categories,
-      maxRounds: maxRounds
+      maxRounds: maxRounds,
+      lobbyStarted: lobbyStarted
     });
     broadcastLobby();
     updateLobbyUI();
+    saveHostSnapshot();
   }
 
   function startGame() {
-    if (role !== 'host' || !hostReady || players.length < 2 || lobbyStarted) return;
+    if (!isHost || !hostReady || players.length < 2 || lobbyStarted) return;
 
     lobbyStarted = true;
     gameOver = false;
@@ -1042,6 +1990,10 @@ document.addEventListener('DOMContentLoaded', function () {
     usedLetters = [];
     players.forEach(function (player) {
       player.score = 0;
+      if (player.id !== myId && !player.connected) {
+        player.auto = true;
+        autoPlayers.add(player.id);
+      }
     });
 
     setupBoard();
@@ -1049,11 +2001,12 @@ document.addEventListener('DOMContentLoaded', function () {
     hideOverlay();
     if (liveProgress) liveProgress.classList.remove('hidden');
     broadcastLobby();
+    saveHostSnapshot();
     startNextRound();
   }
 
   function startNextRound() {
-    if (role !== 'host' || gameOver || !lobbyStarted) return;
+    if (!isHost || gameOver || !lobbyStarted) return;
     clearTimeout(finishTimer);
 
     if (players.length < 2) {
@@ -1069,14 +2022,16 @@ document.addEventListener('DOMContentLoaded', function () {
     round += 1;
     letter = pickLetter();
     hideOverlay();
-    prepareRound(round, letter);
+    prepareRound(round, letter, ROUND_TIME);
     sendAll({
       type: 'roundStart',
       round: round,
       letter: letter,
       categories: categories,
-      maxRounds: maxRounds
+      maxRounds: maxRounds,
+      timeLeft: ROUND_TIME
     });
+    saveHostSnapshot();
   }
 
   function beginRound(message) {
@@ -1084,6 +2039,8 @@ document.addEventListener('DOMContentLoaded', function () {
 
     closeRoundModal();
     lobbyStarted = true;
+    setConnectionPaused(false);
+    hideConnectionNotice();
     const nextRound = Number(message.round);
     const nextLetter = String(message.letter || '').toUpperCase().slice(0, 1);
 
@@ -1097,10 +2054,10 @@ document.addEventListener('DOMContentLoaded', function () {
     setupBoard();
     hideOverlay();
     if (liveProgress) liveProgress.classList.remove('hidden');
-    prepareRound(round, letter);
+    prepareRound(round, letter, message.timeLeft);
   }
 
-  function prepareRound(roundValue, letterValue) {
+  function prepareRound(roundValue, letterValue, timeLeft) {
     round = roundValue;
     letter = letterValue;
     answersByPlayer = {};
@@ -1109,18 +2066,30 @@ document.addEventListener('DOMContentLoaded', function () {
     progressByPlayer = {};
     readyPlayers = new Set();
     roundActive = true;
+    lastRoundPayload = null;
     clearInterval(timerInterval);
     clearTimeout(finishTimer);
     players.forEach(function (player) {
       progressByPlayer[player.id] = 0;
     });
+
+    if (isHost) {
+      autoPlayers.forEach(function (id) {
+        if (id === myId) return;
+        if (!players.some(function (player) { return player.id === id; })) return;
+        answersByPlayer[id] = sanitizeAnswers({});
+        penalties[id] = 0;
+        submitted.add(id);
+      });
+    }
+
     updateRoundPill();
     updateScoreboard();
     updateLetter();
     resetInputs();
     updateRoundHint();
     updateProgressDisplay();
-    startTimer();
+    startTimer(timeLeft);
     enableInputs(true);
     sendMyProgress();
 
@@ -1147,11 +2116,15 @@ document.addEventListener('DOMContentLoaded', function () {
     return candidate;
   }
 
-  function startTimer() {
-    timer = ROUND_TIME;
+  function startTimer(timeLeft) {
+    const seconds = Number(timeLeft);
+    timer = Number.isFinite(seconds) && seconds > 0
+      ? Math.min(ROUND_TIME, Math.max(1, Math.floor(seconds)))
+      : ROUND_TIME;
     clearInterval(timerInterval);
     updateTimerUI();
     timerInterval = window.setInterval(function () {
+      if (connectionPaused) return;
       timer -= 1;
       updateTimerUI();
 
@@ -1169,7 +2142,7 @@ document.addEventListener('DOMContentLoaded', function () {
       submitMyAnswers(true);
     }
 
-    if (role === 'host') {
+    if (isHost) {
       sendAll({ type: 'timeUp' });
       clearTimeout(finishTimer);
       finishTimer = window.setTimeout(function () {
@@ -1327,7 +2300,12 @@ document.addEventListener('DOMContentLoaded', function () {
       }
 
       const name = document.createElement('span');
-      name.textContent = player.name + (player.id === myId ? tr('common.youSuffix') : '');
+      const isAuto = player.auto || autoPlayers.has(player.id);
+      name.textContent =
+        player.name +
+        (player.id === myId ? tr('common.youSuffix') : '') +
+        (isAuto ? tr('online.autoSuffix') : '');
+      if (!player.connected) row.classList.add('is-offline');
 
       const score = document.createElement('span');
       score.textContent = player.score;
@@ -1341,7 +2319,7 @@ document.addEventListener('DOMContentLoaded', function () {
   function updateProgressForMe() {
     const filled = countMyFilled();
 
-    if (role === 'host') {
+    if (isHost) {
       progressByPlayer[myId] = filled;
       broadcastProgress();
       return;
@@ -1365,7 +2343,7 @@ document.addEventListener('DOMContentLoaded', function () {
   function sendMyProgress() {
     const filled = countMyFilled();
 
-    if (role === 'host') {
+    if (isHost) {
       progressByPlayer[myId] = filled;
       broadcastProgress();
       return;
@@ -1376,7 +2354,7 @@ document.addEventListener('DOMContentLoaded', function () {
   }
 
   function broadcastProgress() {
-    if (role !== 'host') return;
+    if (!isHost) return;
 
     sendAll({
       type: 'progress',
@@ -1422,7 +2400,7 @@ document.addEventListener('DOMContentLoaded', function () {
   }
 
   function sendDraftAnswers() {
-    if (role !== 'guest' || !roundActive || submitted.has(myId)) return;
+    if (isHost || !roundActive || submitted.has(myId)) return;
     send({ type: 'draft', answers: readAnswersFromInputs() });
   }
 
@@ -1467,7 +2445,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
     if (!autoSubmit) {
       playSound('stop');
-      if (role === 'host') {
+      if (isHost) {
         sendAll({ type: 'stopSound' });
       }
     }
@@ -1475,7 +2453,7 @@ document.addEventListener('DOMContentLoaded', function () {
     updateRoundHint();
     updateProgressForMe();
 
-    if (role === 'guest') {
+    if (!isHost) {
       send({ type: 'answers', answers: answers, penalty: penalty, manual: !autoSubmit });
       return;
     }
@@ -1489,7 +2467,7 @@ document.addEventListener('DOMContentLoaded', function () {
   }
 
   function maybeFinishRound() {
-    if (role !== 'host' || !roundActive) return;
+    if (!isHost || !roundActive) return;
 
     const activePlayers = players.filter(function (player) {
       return player.connected;
@@ -1503,7 +2481,7 @@ document.addEventListener('DOMContentLoaded', function () {
   }
 
   function finishRound() {
-    if (role !== 'host' || !roundActive) return;
+    if (!isHost || !roundActive) return;
 
     captureMyAnswers();
     roundActive = false;
@@ -1520,10 +2498,12 @@ document.addEventListener('DOMContentLoaded', function () {
       final: round >= maxRounds
     };
 
+    lastRoundPayload = payload;
     updateRoundHint();
     sendAll(payload);
     markAnswersFromResult(payload);
     showRoundModal(payload);
+    saveHostSnapshot();
   }
 
   function calculateRoundScores() {
@@ -1831,7 +2811,7 @@ document.addEventListener('DOMContentLoaded', function () {
     closeRoundModal();
     readyPlayers.add(myId);
 
-    if (role === 'host') {
+    if (isHost) {
       startNextRound();
       return;
     }
@@ -1844,13 +2824,300 @@ document.addEventListener('DOMContentLoaded', function () {
     closeRoundModal();
     readyPlayers.add(myId);
 
-    if (role === 'host') {
+    if (isHost) {
       broadcastGameOver(buildResults());
       return;
     }
 
     send({ type: 'ready' });
     showWaitingOverlay(tr('online.waitingHostResult'));
+  }
+
+  function clearDisconnectTimer(id) {
+    const timer = disconnectTimers.get(id);
+    if (!timer) return;
+    clearTimeout(timer);
+    disconnectTimers.delete(id);
+  }
+
+  function markPlayerOffline(id, name, grace) {
+    const player = players.find(function (item) {
+      return item.id === id;
+    });
+
+    if (!player || id === myId) return;
+
+    if (!lobbyStarted) {
+      removePlayer(id, false);
+      saveHostSnapshot();
+      return;
+    }
+
+    if (!player.connected && disconnectTimers.has(id)) return;
+
+    player.connected = false;
+    player.auto = false;
+    const displayName = String(name || player.name || tr('online.guestName')).slice(0, 18);
+
+    updateScoreboard();
+    updateLobbyUI();
+    updateRoundHint();
+
+    sendAll({
+      type: 'playerOffline',
+      id: id,
+      name: displayName,
+      grace: Number(grace) || RECONNECT_GRACE_MS
+    });
+
+    showConnectionNotice(
+      tr('online.playerOfflineTitle', { name: displayName }),
+      tr('online.playerOfflineMessage', { name: displayName }),
+      {
+        tone: 'warning',
+        countdown: Math.max(1, Math.round((Number(grace) || RECONNECT_GRACE_MS) / 1000))
+      }
+    );
+
+    scheduleAutoPlay(id, displayName, grace);
+    saveHostSnapshot();
+  }
+
+  function scheduleAutoPlay(id, name, grace) {
+    clearDisconnectTimer(id);
+    const delay = Math.max(1000, Number(grace) || RECONNECT_GRACE_MS);
+    const timer = window.setTimeout(function () {
+      disconnectTimers.delete(id);
+      enableAutoPlayer(id, name);
+    }, delay);
+    disconnectTimers.set(id, timer);
+  }
+
+  function enableAutoPlayer(id, name) {
+    const player = players.find(function (item) {
+      return item.id === id;
+    });
+
+    if (!player || player.connected) return;
+
+    autoPlayers.add(id);
+    player.auto = true;
+
+    if (lobbyStarted && !gameOver) {
+      sendAll({
+        type: 'playerAuto',
+        id: id,
+        name: String(name || player.name || tr('online.guestName')).slice(0, 18)
+      });
+
+      showConnectionNotice(
+        tr('online.playerAutoTitle', { name: player.name }),
+        tr('online.playerAutoMessage', { name: player.name }),
+        { tone: 'warning', autoHide: 4200, hideContinue: true, hideLeave: true }
+      );
+
+      if (roundActive && !submitted.has(id)) {
+        answersByPlayer[id] = sanitizeAnswers({});
+        penalties[id] = 0;
+        submitted.add(id);
+        updateRoundHint();
+        maybeFinishRound();
+      }
+    }
+
+    updateScoreboard();
+    updateLobbyUI();
+    saveHostSnapshot();
+  }
+
+  function markPlayerOnline(id, name) {
+    const player = players.find(function (item) {
+      return item.id === id;
+    });
+
+    if (!player) return;
+
+    const wasAuto = autoPlayers.has(id) || Boolean(player.auto);
+    clearDisconnectTimer(id);
+    autoPlayers.delete(id);
+    player.connected = true;
+    player.auto = false;
+    if (name) player.name = String(name).slice(0, 18);
+
+    if (wasAuto && roundActive && submitted.has(id)) {
+      submitted.delete(id);
+      answersByPlayer[id] = sanitizeAnswers({});
+      penalties[id] = 0;
+    }
+
+    updateScoreboard();
+    updateLobbyUI();
+    updateRoundHint();
+
+    if (lobbyStarted && !gameOver) {
+      sendAll({
+        type: 'playerOnline',
+        id: id,
+        name: player.name
+      });
+      showConnectionNotice(
+        tr('online.playerOnlineTitle', { name: player.name }),
+        tr('online.playerOnlineMessage', { name: player.name }),
+        { tone: 'ok', autoHide: 2600, hideContinue: true, hideLeave: true }
+      );
+    }
+
+    saveHostSnapshot();
+  }
+
+  function handlePeerLeave(id, reason) {
+    if (reason === 'replaced') {
+      if (!lobbyStarted) {
+        removePlayer(id, false);
+        saveHostSnapshot();
+        return;
+      }
+      enableAutoPlayer(id);
+      return;
+    }
+
+    markPlayerOffline(id);
+  }
+
+  function becomeHost(info) {
+    if (isHost) return;
+
+    isHost = true;
+    roomCode = String((info && info.room) || roomCode);
+    myId = myId || 'guest';
+
+    try {
+      const guestToken = localStorage.getItem('onlineGuestToken');
+      if (guestToken) localStorage.setItem('onlineHostToken', guestToken);
+      localStorage.setItem('onlineRole', 'host');
+      localStorage.setItem('onlineRoomCode', roomCode);
+    } catch (error) {
+      /* armazenamento indisponível */
+    }
+    hostReady = true;
+    conn = null;
+    guestConnected = false;
+    leaving = false;
+    setConnectionPaused(false);
+    updateMatchCode();
+
+    const oldHost = players.find(function (player) {
+      return player.id === 'host';
+    });
+    if (oldHost) {
+      oldHost.connected = false;
+      oldHost.auto = true;
+      autoPlayers.add('host');
+    }
+
+    players.forEach(function (player) {
+      if (player.id === myId) {
+        player.connected = true;
+        player.auto = false;
+        player.isHost = true;
+      }
+    });
+
+    setupBoard();
+    updateScoreboard();
+    updateLobbyUI();
+    updateRoundPill();
+
+    if (!lobbyStarted) {
+      overlay.classList.remove('hidden');
+      overlayTitle.textContent = tr('online.createRoomTitle');
+      overlaySubtitle.textContent = tr('online.shareCode');
+      hostPanel.classList.remove('hidden');
+      guestPanel.classList.add('hidden');
+      onlineLobby.classList.remove('hidden');
+      statusEl.classList.remove('is-error');
+      broadcastLobby();
+      showConnectionNotice(
+        tr('online.promotedTitle'),
+        tr('online.promotedMessage'),
+        { tone: 'ok', autoHide: 4200, hideContinue: true, hideLeave: true }
+      );
+      saveHostSnapshot();
+      return;
+    }
+
+    hideOverlay();
+    showConnectionNotice(
+      tr('online.promotedTitle'),
+      tr('online.promotedMessage'),
+      { tone: 'ok', autoHide: 4200, hideContinue: true, hideLeave: true }
+    );
+
+    roundActive = false;
+    closeRoundModal();
+
+    if (round > 0) {
+      prepareRound(round, letter || pickLetter(), ROUND_TIME);
+      sendAll({
+        type: 'roundStart',
+        round: round,
+        letter: letter,
+        categories: categories,
+        maxRounds: maxRounds,
+        timeLeft: ROUND_TIME
+      });
+    } else {
+      startNextRound();
+    }
+
+    saveHostSnapshot();
+  }
+
+  function continueConnection() {
+    playSound('button');
+
+    if (isHost) {
+      if (peer && !peer._closed && typeof peer.reconnectNow === 'function') {
+        if (typeof peer.isConnected === 'function' && peer.isConnected()) {
+          setConnectionPaused(false);
+          hideConnectionNotice();
+          updateRoundHint();
+          return;
+        }
+        peer.reconnectNow();
+        return;
+      }
+      createHostPeer();
+      return;
+    }
+
+    if (peer && !peer._closed && typeof peer.reconnectNow === 'function') {
+      if (typeof peer.isConnected === 'function' && peer.isConnected()) {
+        setConnectionPaused(false);
+        hideConnectionNotice();
+        updateRoundHint();
+        if (conn && conn.open) safeSend(conn, { type: 'syncRequest' });
+        return;
+      }
+      peer.reconnectNow();
+      return;
+    }
+
+    if (peer && typeof peer.reconnect === 'function') {
+      try {
+        peer.reconnect();
+        return;
+      } catch (error) {
+        /* tentar de novo abaixo */
+      }
+    }
+
+    connectToHost(roomCode || savedRoomCode);
+  }
+
+  function leaveMatchFromBanner() {
+    if (isHost) clearHostSnapshot();
+    leaveOnline();
   }
 
   function removePlayer(id, notify) {
@@ -1869,13 +3136,13 @@ document.addEventListener('DOMContentLoaded', function () {
     delete penalties[id];
     delete progressByPlayer[id];
 
-    if (notify && role === 'host') {
+    if (notify && isHost) {
       sendAll({ type: 'playerLeft', id: id, name: removed.name });
     }
 
     updateScoreboard();
 
-    if (role !== 'host') return;
+    if (!isHost) return;
 
     if (!lobbyStarted) {
       broadcastLobby();
@@ -2017,7 +3284,8 @@ document.addEventListener('DOMContentLoaded', function () {
         name: String(player.name || tr('common.player')).slice(0, 18),
         score: Number(player.score) || 0,
         isHost: Boolean(player.isHost),
-        connected: player.connected !== false
+        connected: player.connected !== false,
+        auto: Boolean(player.auto)
       };
     });
   }
@@ -2067,7 +3335,8 @@ document.addEventListener('DOMContentLoaded', function () {
         name: player.name,
         score: player.score,
         isHost: player.isHost,
-        connected: player.connected
+        connected: player.connected,
+        auto: autoPlayers.has(player.id) || Boolean(player.auto)
       };
     });
   }
@@ -2092,7 +3361,7 @@ document.addEventListener('DOMContentLoaded', function () {
   }
 
   function broadcastLobby() {
-    if (role !== 'host') return;
+    if (!isHost) return;
 
     sendAll({
       type: 'lobby',
@@ -2112,11 +3381,21 @@ document.addEventListener('DOMContentLoaded', function () {
       item.className = 'online-player-item';
 
       const name = document.createElement('span');
-      name.textContent = player.name + (player.id === myId ? tr('common.youSuffix') : '');
+      const isAuto = player.auto || autoPlayers.has(player.id);
+      name.textContent =
+        player.name +
+        (player.id === myId ? tr('common.youSuffix') : '') +
+        (isAuto ? tr('online.autoSuffix') : '');
 
       const badge = document.createElement('span');
       badge.className = 'online-player-badge';
-      badge.textContent = player.isHost ? tr('online.hostName') : tr('online.guestName');
+      badge.textContent = isAuto
+        ? tr('online.autoLabel')
+        : !player.connected
+          ? tr('online.offlineLabel')
+          : player.isHost
+            ? tr('online.hostName')
+            : tr('online.guestName');
       if (!player.isHost) badge.classList.add('is-guest');
 
       item.appendChild(name);
@@ -2131,7 +3410,7 @@ document.addEventListener('DOMContentLoaded', function () {
       });
     }
 
-    if (role === 'host') {
+    if (isHost) {
       startOnlineBtn.classList.remove('hidden');
       startOnlineBtn.disabled = players.length < 2 || lobbyStarted || !hostReady;
       statusEl.classList.remove('is-error');
@@ -2196,6 +3475,12 @@ document.addEventListener('DOMContentLoaded', function () {
 
     closeRoundModal();
     hideOverlay();
+    disconnectTimers.forEach(function (timer) {
+      clearTimeout(timer);
+    });
+    disconnectTimers.clear();
+    autoPlayers.clear();
+    if (isHost) clearHostSnapshot();
     localStorage.setItem('gameResults', JSON.stringify(results));
     localStorage.setItem('gameMode', 'online');
     window.location.href = '/winner';
@@ -2255,7 +3540,7 @@ document.addEventListener('DOMContentLoaded', function () {
   async function surrender() {
     if (gameOver) return;
 
-    if (!guestConnected && role === 'guest') {
+    if (!guestConnected && !isHost) {
       leaveOnline();
       return;
     }
@@ -2266,8 +3551,11 @@ document.addEventListener('DOMContentLoaded', function () {
       return;
     }
 
-    if (role === 'host') {
-      broadcastGameOver(buildResults());
+    if (isHost) {
+      clearHostSnapshot();
+      leaving = true;
+      closeConnection();
+      window.location.href = '/menu';
       return;
     }
 
@@ -2285,7 +3573,7 @@ document.addEventListener('DOMContentLoaded', function () {
   }
 
   function sendAll(message) {
-    if (role !== 'host') return;
+    if (!isHost) return;
 
     hostConns.forEach(function (connection) {
       if (connection.open) safeSend(connection, message);
@@ -2293,7 +3581,7 @@ document.addEventListener('DOMContentLoaded', function () {
   }
 
   function sendAllExcept(excludePeer, message) {
-    if (role !== 'host') return;
+    if (!isHost) return;
 
     hostConns.forEach(function (connection, peerId) {
       if (peerId !== excludePeer && connection.open) safeSend(connection, message);
@@ -2346,7 +3634,7 @@ document.addEventListener('DOMContentLoaded', function () {
   function showLobbyError(message) {
     overlay.classList.remove('hidden');
     overlayTitle.textContent =
-      role === 'host' ? tr('online.createErrorTitle') : tr('online.joinErrorTitle');
+      isHost ? tr('online.createErrorTitle') : tr('online.joinErrorTitle');
     overlaySubtitle.textContent = '';
     statusEl.textContent = message;
     statusEl.classList.add('is-error');
@@ -2354,7 +3642,7 @@ document.addEventListener('DOMContentLoaded', function () {
     cancelBtn.textContent = tr('online.backToMenu');
     onlineLobby.classList.add('hidden');
 
-    if (role === 'host') {
+    if (isHost) {
       hostPanel.classList.add('hidden');
       guestPanel.classList.add('hidden');
       return;
@@ -2408,6 +3696,11 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     leaving = true;
+    if (isHost) clearHostSnapshot();
+    disconnectTimers.forEach(function (timer) {
+      clearTimeout(timer);
+    });
+    disconnectTimers.clear();
     closeConnection();
     window.location.href = '/menu';
   }

@@ -9,13 +9,18 @@
   <title data-i18n="game.pageTitle">Kweha — Jogo</title>
   <link rel="stylesheet" href="/css/main.css" />
   <link rel="stylesheet" href="/css/menu-jogo.css" />
-  <link rel="stylesheet" href="/css/online.css" />
+  <link rel="stylesheet" href="/css/online.css?v=20261128b" />
 </head>
 <body>
   <main class="notebook-page">
     <div class="page game-page">
       <header class="game-hud">
         <span class="round-pill" id="round-pill">Ronda 1 de 10</span>
+
+        <div class="match-code hidden" id="match-code" title="Código da partida">
+          <span data-i18n="game.matchCode">Sala</span>
+          <strong id="match-code-value">-----</strong>
+        </div>
 
         <div class="timer-box" id="timer-box">
           <div class="timer-badge">
@@ -66,6 +71,18 @@
       </footer>
     </div>
   </main>
+
+  <div class="connection-banner hidden" id="connection-banner" role="status" aria-live="assertive">
+    <div class="connection-banner-copy">
+      <strong id="connection-banner-title">Ligação perdida</strong>
+      <span id="connection-banner-message">A tentar reconectar...</span>
+    </div>
+    <span class="connection-banner-count" id="connection-banner-count">30s</span>
+    <div class="connection-banner-actions">
+      <button class="btn btn-primary btn-sm" id="connection-continue-btn" type="button" data-i18n="online.continueNow">Continuar</button>
+      <button class="btn btn-ghost btn-sm" id="connection-leave-btn" type="button" data-i18n="online.leaveMatch">Sair</button>
+    </div>
+  </div>
 
   <aside class="live-progress hidden" id="live-progress" aria-live="polite">
     <span class="live-progress-dot" aria-hidden="true"></span>
@@ -119,11 +136,12 @@
   </div>
 
   <script src="/js/storage.js?v=20261126b"></script>
-  <script src="/js/i18n.js?v=20261126b"></script>
-  <script src="/js/words.js?v=20261127b"></script>
+  <script src="/js/i18n.js?v=20261128b"></script>
+  <script src="/js/words.js?v=20261128a"></script>
+  <script src="/js/words-expansion.js?v=20261128b"></script>
   <script src="/js/audio.js?v=20261126b"></script>
   <script src="/js/auth.js?v=20261126b"></script>
-  <script src="/js/menu-jogo.js?v=20261127a"></script>
-  <script src="/js/online-game.js?v=20261126b"></script>
+  <script src="/js/menu-jogo.js?v=20261128a"></script>
+  <script src="/js/online-game.js?v=20261128b"></script>
 </body>
 </html>
