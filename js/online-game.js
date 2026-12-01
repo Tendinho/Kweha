@@ -1218,6 +1218,9 @@ document.addEventListener('DOMContentLoaded', function () {
   };
 
   RelayPeer.prototype.destroy = function () {
+    if (this._isHost && this._socket && this._socket.readyState === 1) {
+      this._send({ t: 'leave' });
+    }
     this._closed = true;
     this._clearReconnectTimers();
     if (this._socket) {

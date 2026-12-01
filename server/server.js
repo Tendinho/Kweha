@@ -1032,21 +1032,22 @@ function scheduleRelayHostGrace(roomState) {
 function promoteRelayHost(roomState) {
   clearRelayHostGrace(roomState);
 
-  let candidateId = null;
-  let candidate = null;
+  const onlineGuests = [];
 
   roomState.guests.forEach(function (guest, id) {
-    if (candidate) return;
     if (guest.socket && guest.socket.readyState === 1) {
-      candidateId = id;
-      candidate = guest;
+      onlineGuests.push({ id: id, guest: guest });
     }
   });
 
-  if (!candidate) {
+  if (!onlineGuests.length) {
     relayRooms.delete(roomState.code);
     return;
   }
+
+  const chosen = onlineGuests[Math.floor(Math.random() * onlineGuests.length)];
+  const candidateId = chosen.id;
+  const candidate = chosen.guest;
 
   roomState.guests.delete(candidateId);
   roomState.host = candidate.socket;
@@ -1343,7 +1344,14 @@ function handleRelayMessage(socket, raw) {
   }
 
   if (message.t === 'leave') {
+    const roomState = relayRooms.get(meta.room);
+    const wasHost = meta.role === 'host' && roomState && roomState.host === socket;
     cleanupRelaySocket(socket);
+
+    if (wasHost && roomState) {
+      promoteRelayHost(roomState);
+    }
+
     try {
       socket.close(1000, 'leave');
     } catch (error) {
