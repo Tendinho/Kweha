@@ -581,6 +581,145 @@
   overflow: hidden;
 }
 
+/* ---------------- Notificações de chat ---------------- */
+
+.chat-notifications {
+  position: fixed;
+  top: calc(env(safe-area-inset-top, 0px) + 16px);
+  right: 16px;
+  z-index: 90;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: min(340px, calc(100vw - 32px));
+  pointer-events: none;
+}
+
+.chat-notification {
+  pointer-events: auto;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 2px solid rgba(16, 42, 67, 0.12);
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 18px 40px rgba(16, 42, 67, 0.28);
+  animation: chat-notification-in 0.22s ease both;
+}
+
+.chat-notification.is-voice {
+  border-color: rgba(31, 157, 100, 0.4);
+}
+
+.chat-notification.is-leaving {
+  animation: chat-notification-out 0.2s ease both;
+}
+
+.chat-notification-icon {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  flex: none;
+  border-radius: 10px;
+  background: rgba(47, 127, 224, 0.14);
+  color: #174d8c;
+}
+
+.chat-notification.is-voice .chat-notification-icon {
+  background: rgba(31, 157, 100, 0.16);
+  color: #12734a;
+}
+
+.chat-notification-icon svg {
+  width: 18px;
+  height: 18px;
+}
+
+.chat-notification-body {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  flex: 1;
+  min-width: 0;
+}
+
+.chat-notification-title {
+  font-size: 0.82rem;
+  font-weight: 900;
+  color: var(--ink, #102a43);
+}
+
+.chat-notification-text {
+  font-size: 0.78rem;
+  line-height: 1.35;
+  color: var(--ink-faint, #486581);
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  word-break: break-word;
+}
+
+.chat-notification-action {
+  align-self: flex-start;
+  margin-top: 6px;
+  padding: 6px 12px;
+  border: none;
+  border-radius: 999px;
+  background: linear-gradient(160deg, #2f7fe0, #174d8c);
+  color: #fff;
+  font: inherit;
+  font-size: 0.72rem;
+  font-weight: 900;
+  cursor: pointer;
+}
+
+.chat-notification.is-voice .chat-notification-action {
+  background: linear-gradient(160deg, #1f9d64, #12734a);
+}
+
+.chat-notification-close {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  flex: none;
+  border: none;
+  border-radius: 8px;
+  background: rgba(16, 42, 67, 0.06);
+  color: var(--ink-faint, #486581);
+  cursor: pointer;
+}
+
+.chat-notification-close svg {
+  width: 13px;
+  height: 13px;
+}
+
+@keyframes chat-notification-in {
+  from {
+    opacity: 0;
+    transform: translateY(-10px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes chat-notification-out {
+  from {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.98);
+  }
+}
+
 /* ---------------- Votação manual ---------------- */
 
 .vote-card {

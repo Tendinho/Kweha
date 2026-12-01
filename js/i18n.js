@@ -1575,7 +1575,12 @@
       'chat.voiceOn': 'Microfone ligado. Estás em chamada.',
       'chat.voiceOff': 'Microfone desligado.',
       'chat.voiceDenied': 'Não foi possível aceder ao microfone. Verifica as permissões.',
-      'chat.voiceUnsupported': 'Este navegador não suporta chamadas de voz.'
+      'chat.voiceUnsupported': 'Este navegador não suporta chamadas de voz.',
+      'chat.notifyTextTitle': 'Nova mensagem de {name}',
+      'chat.notifyVoiceTitle': '{name} iniciou uma chamada de voz',
+      'chat.notifyVoiceText': 'Participa na chamada para falar com os jogadores.',
+      'chat.notifyOpen': 'Abrir chat',
+      'chat.notifyJoinVoice': 'Participar'
     },
     en: {
       'chat.open': 'Chat',
@@ -1595,7 +1600,12 @@
       'chat.voiceOn': 'Microphone on. You are on the call.',
       'chat.voiceOff': 'Microphone off.',
       'chat.voiceDenied': 'Could not access the microphone. Check the permissions.',
-      'chat.voiceUnsupported': 'This browser does not support voice calls.'
+      'chat.voiceUnsupported': 'This browser does not support voice calls.',
+      'chat.notifyTextTitle': 'New message from {name}',
+      'chat.notifyVoiceTitle': '{name} started a voice call',
+      'chat.notifyVoiceText': 'Join the call to talk to the players.',
+      'chat.notifyOpen': 'Open chat',
+      'chat.notifyJoinVoice': 'Join'
     },
     es: {
       'chat.open': 'Chat',
@@ -1615,7 +1625,12 @@
       'chat.voiceOn': 'Micrófono activado. Estás en la llamada.',
       'chat.voiceOff': 'Micrófono desactivado.',
       'chat.voiceDenied': 'No se pudo acceder al micrófono. Revisa los permisos.',
-      'chat.voiceUnsupported': 'Este navegador no admite llamadas de voz.'
+      'chat.voiceUnsupported': 'Este navegador no admite llamadas de voz.',
+      'chat.notifyTextTitle': 'Nuevo mensaje de {name}',
+      'chat.notifyVoiceTitle': '{name} inició una llamada de voz',
+      'chat.notifyVoiceText': 'Únete a la llamada para hablar con los jugadores.',
+      'chat.notifyOpen': 'Abrir chat',
+      'chat.notifyJoinVoice': 'Unirse'
     },
     fr: {
       'chat.open': 'Chat',
@@ -1635,7 +1650,12 @@
       'chat.voiceOn': 'Micro activé. Tu es en appel.',
       'chat.voiceOff': 'Micro désactivé.',
       'chat.voiceDenied': 'Impossible d’accéder au micro. Vérifie les autorisations.',
-      'chat.voiceUnsupported': 'Ce navigateur ne prend pas en charge les appels vocaux.'
+      'chat.voiceUnsupported': 'Ce navigateur ne prend pas en charge les appels vocaux.',
+      'chat.notifyTextTitle': 'Nouveau message de {name}',
+      'chat.notifyVoiceTitle': '{name} a démarré un appel vocal',
+      'chat.notifyVoiceText': 'Rejoins l’appel pour parler aux joueurs.',
+      'chat.notifyOpen': 'Ouvrir le chat',
+      'chat.notifyJoinVoice': 'Rejoindre'
     }
   };
 

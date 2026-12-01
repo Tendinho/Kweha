@@ -132,6 +132,8 @@ document.addEventListener('DOMContentLoaded', function () {
   const voiceStatusEl = document.getElementById('chat-voice-status');
   const voiceListEl = document.getElementById('chat-voice-list');
   let chatAudioContainer = null;
+  let chatNotificationsEl = null;
+  const chatNotificationTimers = new Map();
 
   let categories = loadCategories();
   let peer = null;
@@ -193,6 +195,8 @@ document.addEventListener('DOMContentLoaded', function () {
   const chatVoiceAudio = new Map();
   const chatVoicePendingIce = new Map();
   const chatVoiceNames = new Map();
+  const chatVoiceActive = new Set();
+  const CHAT_NOTICE_DURATION = 8000;
 
   setupOverlay();
   setupChat();
@@ -2053,6 +2057,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
       case 'playerLeft':
         closeVoicePeer(message.id);
+        chatVoiceActive.delete(String(message.id || ''));
         players = players.filter(function (player) {
           return player.id !== message.id;
         });
@@ -4306,6 +4311,11 @@ document.addEventListener('DOMContentLoaded', function () {
     chatAudioContainer = document.createElement('div');
     chatAudioContainer.className = 'chat-voice-audios';
     document.body.appendChild(chatAudioContainer);
+
+    chatNotificationsEl = document.createElement('div');
+    chatNotificationsEl.className = 'chat-notifications';
+    chatNotificationsEl.setAttribute('aria-live', 'polite');
+    document.body.appendChild(chatNotificationsEl);
   }
 
   function toggleChatPanel() {
@@ -4349,6 +4359,127 @@ document.addEventListener('DOMContentLoaded', function () {
     if (!chatBadge) return;
     chatBadge.textContent = String(chatUnread);
     chatBadge.classList.toggle('hidden', chatUnread <= 0);
+  }
+
+  function dismissChatNotification(notice) {
+    if (!notice) return;
+    const timer = chatNotificationTimers.get(notice);
+    if (timer) {
+      window.clearTimeout(timer);
+      chatNotificationTimers.delete(notice);
+    }
+    if (notice.dataset.leaving === '1') return;
+    notice.dataset.leaving = '1';
+    notice.classList.add('is-leaving');
+    window.setTimeout(function () {
+      if (notice.parentNode) notice.parentNode.removeChild(notice);
+    }, 220);
+  }
+
+  function showChatNotification(options) {
+    if (!chatNotificationsEl || !options) return;
+
+    const isVoice = options.kind === 'voice';
+    const notice = document.createElement('div');
+    notice.className = 'chat-notification ' + (isVoice ? 'is-voice' : 'is-text');
+    notice.setAttribute('role', 'status');
+
+    const icon = document.createElement('span');
+    icon.className = 'chat-notification-icon';
+    icon.setAttribute('aria-hidden', 'true');
+    icon.innerHTML = isVoice
+      ? '<svg viewBox="0 0 24 24"><path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3z" fill="currentColor"/><path d="M6 11a6 6 0 0 0 12 0M12 17v4M8 21h8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>'
+      : '<svg viewBox="0 0 24 24"><path d="M4 4h16a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H9l-4 4v-4H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z" fill="currentColor"/></svg>';
+
+    const body = document.createElement('div');
+    body.className = 'chat-notification-body';
+
+    const title = document.createElement('strong');
+    title.className = 'chat-notification-title';
+    title.textContent = String(options.title || '');
+    body.appendChild(title);
+
+    if (options.text) {
+      const text = document.createElement('span');
+      text.className = 'chat-notification-text';
+      text.textContent = String(options.text);
+      body.appendChild(text);
+    }
+
+    const close = document.createElement('button');
+    close.type = 'button';
+    close.className = 'chat-notification-close';
+    close.setAttribute('aria-label', tr('chat.close'));
+    close.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
+    close.addEventListener('click', function () {
+      dismissChatNotification(notice);
+    });
+
+    notice.appendChild(icon);
+    notice.appendChild(body);
+    notice.appendChild(close);
+
+    if (options.actionLabel && typeof options.onAction === 'function') {
+      const action = document.createElement('button');
+      action.type = 'button';
+      action.className = 'chat-notification-action';
+      action.textContent = String(options.actionLabel);
+      action.addEventListener('click', function () {
+        dismissChatNotification(notice);
+        options.onAction();
+      });
+      body.appendChild(action);
+    }
+
+    chatNotificationsEl.prepend(notice);
+
+    while (chatNotificationsEl.childElementCount > 3) {
+      const oldest = chatNotificationsEl.lastElementChild;
+      const timer = chatNotificationTimers.get(oldest);
+      if (timer) window.clearTimeout(timer);
+      chatNotificationTimers.delete(oldest);
+      if (oldest && oldest.parentNode) oldest.parentNode.removeChild(oldest);
+    }
+
+    const duration = Number(options.duration) > 0 ? Number(options.duration) : CHAT_NOTICE_DURATION;
+    const timer = window.setTimeout(function () {
+      dismissChatNotification(notice);
+    }, duration);
+    chatNotificationTimers.set(notice, timer);
+  }
+
+  function notifyChatMessage(payload) {
+    const name =
+      String((payload && payload.name) || '').trim() ||
+      findPlayerName(payload && payload.from) ||
+      tr('online.opponentName');
+
+    showChatNotification({
+      kind: 'text',
+      title: tr('chat.notifyTextTitle', { name: name }),
+      text: payload && payload.text,
+      actionLabel: tr('chat.notifyOpen'),
+      onAction: function () {
+        openChatPanel();
+        setChatMode('text');
+        if (chatInput) chatInput.focus();
+      }
+    });
+  }
+
+  function notifyVoiceInvite(name) {
+    showChatNotification({
+      kind: 'voice',
+      title: tr('chat.notifyVoiceTitle', { name: name || tr('online.opponentName') }),
+      text: tr('chat.notifyVoiceText'),
+      actionLabel: tr('chat.notifyJoinVoice'),
+      duration: CHAT_NOTICE_DURATION + 4000,
+      onAction: function () {
+        openChatPanel();
+        setChatMode('voice');
+        if (!chatVoiceEnabled) enableVoice();
+      }
+    });
   }
 
   function sanitizeChatText(value) {
@@ -4433,9 +4564,11 @@ document.addEventListener('DOMContentLoaded', function () {
 
     scrollChatToBottom(mine);
 
-    if (!mine && !chatOpen) {
+    const readingText = chatOpen && !chatModeVoice;
+    if (!mine && !readingText) {
       chatUnread += 1;
       updateChatBadge();
+      notifyChatMessage(message);
     }
   }
 
@@ -4601,13 +4734,18 @@ document.addEventListener('DOMContentLoaded', function () {
       String((message && message.name) || '').slice(0, 18) ||
       tr('online.guestName');
     const active = Boolean(message && message.active);
+    const wasActive = chatVoiceActive.has(peerId);
 
     if (active) {
+      chatVoiceActive.add(peerId);
       chatVoiceNames.set(peerId, name);
       if (chatVoiceEnabled) ensureVoicePeer(peerId, name, true);
     } else {
+      chatVoiceActive.delete(peerId);
       closeVoicePeer(peerId);
     }
+
+    if (active && !wasActive && !chatVoiceEnabled) notifyVoiceInvite(name);
 
     sendAllExcept(peerId, {
       type: 'voiceHello',
@@ -4626,13 +4764,19 @@ document.addEventListener('DOMContentLoaded', function () {
       findPlayerName(remoteId) ||
       String((message && message.name) || '').slice(0, 18) ||
       tr('online.opponentName');
+    const active = Boolean(message && message.active);
+    const wasActive = chatVoiceActive.has(remoteId);
 
-    if (message && message.active) {
+    if (active) {
+      chatVoiceActive.add(remoteId);
       chatVoiceNames.set(remoteId, name);
       if (chatVoiceEnabled) ensureVoicePeer(remoteId, name, true);
     } else {
+      chatVoiceActive.delete(remoteId);
       closeVoicePeer(remoteId);
     }
+
+    if (active && !wasActive && !chatVoiceEnabled) notifyVoiceInvite(name);
 
     updateVoiceUI();
   }
@@ -4891,6 +5035,7 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     chatVoiceNames.delete(remoteId);
+    chatVoiceActive.delete(remoteId);
     updateVoiceUI();
   }
 
