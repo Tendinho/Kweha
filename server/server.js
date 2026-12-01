@@ -49,7 +49,7 @@ const RELAY_PATH = '/ws/relay';
 const RELAY_MAX_GUESTS = 3;
 const RELAY_MAX_MESSAGE_BYTES = 64 * 1024;
 const RELAY_HEARTBEAT_MS = 30000;
-const RELAY_RECONNECT_GRACE_MS = 30000;
+const RELAY_RECONNECT_GRACE_MS = 180000;
 const relayRooms = new Map();
 let relayServer = null;
 
@@ -1148,13 +1148,24 @@ function handleRelayMessage(socket, raw) {
     const existing = relayRooms.get(room);
 
     if (existing) {
-      const canResume =
-        !existing.host &&
-        (!existing.hostToken || !token || existing.hostToken === token);
+      const tokenMatches =
+        !existing.hostToken || !token || existing.hostToken === token;
 
-      if (!canResume) {
+      if (!tokenMatches) {
         relayError(socket, 'room-exists');
         return;
+      }
+
+      // O mesmo anfitrião (mesmo token) pode retomar a sala mesmo que o
+      // servidor ainda tenha o socket antigo pendurado. Isto acontece muito
+      // no telemóvel quando a app passa para segundo plano e o sistema
+      // operativo ainda não sinalizou o fecho da ligação antiga.
+      if (existing.host && existing.host !== socket) {
+        try {
+          existing.host.close(4001, 'replaced');
+        } catch (error) {
+          /* ignorar */
+        }
       }
 
       clearRelayHostGrace(existing);

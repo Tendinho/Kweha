@@ -9,6 +9,7 @@ document.addEventListener('DOMContentLoaded', function () {
   const PEER_JS = '/assets/vendor/peerjs.min.js';
   const PEER_JS_CDN = 'https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js';
   const ROUND_TIME = 120;
+  const VOTE_TIME = 30;
   const ROUND_OPTIONS = [3, 5, 10, 15];
   let maxRounds = readMaxRounds();
   const MAX_PLAYERS = 4;
@@ -65,7 +66,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
   const MAX_GUEST_ATTEMPTS = 5;
   const RELAY_PATH = '/ws/relay';
-  const RECONNECT_GRACE_MS = 30000;
+  const RECONNECT_GRACE_MS = 180000;
   const RECONNECT_INTERVAL_MS = 1600;
   let peerOptions = { debug: 1, config: { iceServers: ICE_SERVERS } };
   let peerFallbackTried = false;
@@ -116,11 +117,29 @@ document.addEventListener('DOMContentLoaded', function () {
   const connectionContinueBtn = document.getElementById('connection-continue-btn');
   const connectionLeaveBtn = document.getElementById('connection-leave-btn');
 
+  const chatToggle = document.getElementById('chat-toggle');
+  const chatPanel = document.getElementById('chat-panel');
+  const chatCloseBtn = document.getElementById('chat-close');
+  const chatBadge = document.getElementById('chat-badge');
+  const chatTabText = document.getElementById('chat-tab-text');
+  const chatTabVoice = document.getElementById('chat-tab-voice');
+  const chatViewText = document.getElementById('chat-view-text');
+  const chatViewVoice = document.getElementById('chat-view-voice');
+  const chatMessagesEl = document.getElementById('chat-messages');
+  const chatForm = document.getElementById('chat-form');
+  const chatInput = document.getElementById('chat-input');
+  const voiceToggleBtn = document.getElementById('voice-toggle');
+  const voiceStatusEl = document.getElementById('chat-voice-status');
+  const voiceListEl = document.getElementById('chat-voice-list');
+  let chatAudioContainer = null;
+
   let categories = loadCategories();
   let peer = null;
   let conn = null;
   const hostConns = new Map();
   let roomCode = savedRoomCode;
+  const resumingRoom = savedRoomCode.length === 5;
+  let codeCommitted = resumingRoom;
   let hostReady = false;
   let guestConnected = false;
   let leaving = false;
@@ -144,16 +163,39 @@ document.addEventListener('DOMContentLoaded', function () {
   let progressByPlayer = {};
   let readyPlayers = new Set();
   let roundModal = null;
+  let votingActive = false;
+  let votesByPlayer = {};
+  let votingPayload = null;
+  let myVoteSelections = {};
+  let votesSubmitted = false;
+  let votingSubmitBtn = null;
+  let votingStatusEl = null;
+  let votingTimerEl = null;
+  let votingCountdown = null;
   let typingTimer = null;
   let lastRoundPayload = null;
   let connectionPaused = false;
   let bannerTimer = null;
   let bannerDeadline = 0;
   let noticeTimer = null;
+  let hiddenAt = 0;
   const autoPlayers = new Set();
   const disconnectTimers = new Map();
 
+  const CHAT_MAX_LENGTH = 500;
+  let chatOpen = false;
+  let chatUnread = 0;
+  let chatModeVoice = false;
+  let chatVoiceEnabled = false;
+  let chatVoiceBusy = false;
+  let chatVoiceStream = null;
+  const chatVoicePeers = new Map();
+  const chatVoiceAudio = new Map();
+  const chatVoicePendingIce = new Map();
+  const chatVoiceNames = new Map();
+
   setupOverlay();
+  setupChat();
 
   resolveTransport()
     .then(function () {
@@ -175,6 +217,34 @@ document.addEventListener('DOMContentLoaded', function () {
     });
 
   window.addEventListener('beforeunload', closeConnection);
+
+  window.addEventListener('pagehide', function () {
+    if (isHost && roomCode) saveHostSnapshot();
+  });
+
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'hidden') {
+      hiddenAt = Date.now();
+      if (isHost && roomCode) saveHostSnapshot();
+      return;
+    }
+
+    const force = hiddenAt > 0 && Date.now() - hiddenAt > 15000;
+    hiddenAt = 0;
+    wakeConnection(force);
+  });
+
+  window.addEventListener('online', function () {
+    wakeConnection(true);
+  });
+
+  window.addEventListener('focus', function () {
+    if (document.visibilityState === 'visible') wakeConnection(false);
+  });
+
+  window.addEventListener('pageshow', function (event) {
+    if (event.persisted) wakeConnection(true);
+  });
 
   function getMyName() {
     const onlineName = localStorage.getItem('onlinePlayerName');
@@ -739,15 +809,67 @@ document.addEventListener('DOMContentLoaded', function () {
         grace: RECONNECT_GRACE_MS,
         deadline: this._reconnectDeadline
       });
-      this._finalTimer = window.setTimeout(() => {
-        this._finalTimer = null;
-        if (!this._closed && Date.now() >= this._reconnectDeadline) {
-          this._finalClose();
-        }
-      }, RECONNECT_GRACE_MS + 250);
+      this._armFinalClose();
     }
 
     this._scheduleReconnect();
+  };
+
+  RelayPeer.prototype._armFinalClose = function () {
+    if (this._closed || this._finalTimer) return;
+
+    const remaining = this._reconnectDeadline
+      ? Math.max(0, this._reconnectDeadline - Date.now())
+      : RECONNECT_GRACE_MS;
+
+    const hidden =
+      typeof document !== 'undefined' && document.visibilityState === 'hidden';
+
+    this._finalTimer = window.setTimeout(() => {
+      this._finalTimer = null;
+      if (this._closed) return;
+
+      // Enquanto a página está em segundo plano (app trocada no telemóvel)
+      // não encerramos a ligação. Ao voltar, wake() reinicia a janela.
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+        this._armFinalClose();
+        return;
+      }
+
+      if (!this._reconnectDeadline || Date.now() >= this._reconnectDeadline) {
+        this._finalClose();
+        return;
+      }
+
+      this._armFinalClose();
+    }, hidden ? 60000 : Math.max(1000, remaining + 250));
+  };
+
+  RelayPeer.prototype.wake = function (force) {
+    if (this._closed) return;
+
+    const state = this._socket ? this._socket.readyState : 3;
+    if ((state === 0 || state === 1) && !force) return;
+
+    this._clearReconnectTimers();
+
+    if (this._socket) {
+      const stale = this._socket;
+      this._socket = null;
+      try {
+        stale.close();
+      } catch (error) {
+        /* ignorar */
+      }
+    }
+
+    this._offline = true;
+    this._reconnectDeadline = Date.now() + RECONNECT_GRACE_MS;
+    this._emit('reconnecting', {
+      grace: RECONNECT_GRACE_MS,
+      deadline: this._reconnectDeadline
+    });
+    this._openSocket();
   };
 
   RelayPeer.prototype._openSocket = function () {
@@ -1116,6 +1238,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
     hostPeer.on('open', function () {
       hostReady = true;
+      codeCommitted = true;
       roomCode = code;
       codeDisplay.textContent = code;
       try {
@@ -1137,6 +1260,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
     hostPeer.on('resume', function (info) {
       hostReady = true;
+      codeCommitted = true;
       roomCode = String(info.room || roomCode);
       codeDisplay.textContent = roomCode;
       updateMatchCode();
@@ -1153,6 +1277,15 @@ document.addEventListener('DOMContentLoaded', function () {
       updateScoreboard();
       updateLobbyUI();
       updateRoundPill();
+
+      if (chatVoiceEnabled) {
+        announceVoice(true);
+        players.forEach(function (player) {
+          if (player.id !== myId && player.connected !== false) {
+            ensureVoicePeer(player.id, player.name, true);
+          }
+        });
+      }
 
       if (!lobbyStarted) {
         overlay.classList.remove('hidden');
@@ -1213,7 +1346,7 @@ document.addEventListener('DOMContentLoaded', function () {
       if (leaving || gameOver) return;
 
       if (error && error.type === 'unavailable-id') {
-        if (hostReady || lobbyStarted) {
+        if (codeCommitted || hostReady || lobbyStarted) {
           setConnectionPaused(true);
           showConnectionNotice(
             tr('online.resumeFailedTitle'),
@@ -1495,6 +1628,8 @@ document.addEventListener('DOMContentLoaded', function () {
       } else if (conn && conn.open) {
         safeSend(conn, { type: 'syncRequest' });
       }
+
+      if (chatVoiceEnabled) announceVoice(true);
     });
 
     guestPeer.on('hostOffline', function (info) {
@@ -1707,6 +1842,22 @@ document.addEventListener('DOMContentLoaded', function () {
       case 'surrender':
         markPlayerOffline(connection.peer);
         break;
+
+      case 'votes':
+        handleVotes(message, connection);
+        break;
+
+      case 'chat':
+        handleChatFromPlayer(connection.peer, message);
+        break;
+
+      case 'voiceHello':
+        handleVoiceHelloFromHost(connection.peer, message);
+        break;
+
+      case 'voiceSignal':
+        routeVoiceSignal(connection.peer, message);
+        break;
     }
   }
 
@@ -1746,6 +1897,16 @@ document.addEventListener('DOMContentLoaded', function () {
         roundActive: false
       });
       if (lastRoundPayload) safeSend(connection, lastRoundPayload);
+    }
+
+    if (votingActive && votingPayload) {
+      safeSend(connection, {
+        type: 'votingStart',
+        round: round,
+        letter: letter,
+        categories: categories,
+        players: votingPayload.players
+      });
     }
   }
 
@@ -1817,6 +1978,7 @@ document.addEventListener('DOMContentLoaded', function () {
         break;
 
       case 'playerOffline': {
+        closeVoicePeer(message.id);
         const offline = players.find(function (player) {
           return player.id === message.id;
         });
@@ -1866,6 +2028,10 @@ document.addEventListener('DOMContentLoaded', function () {
         break;
       }
 
+      case 'votingStart':
+        beginVoting(message);
+        break;
+
       case 'roundEnd':
         finishRoundFromHost(message);
         break;
@@ -1886,11 +2052,24 @@ document.addEventListener('DOMContentLoaded', function () {
         break;
 
       case 'playerLeft':
+        closeVoicePeer(message.id);
         players = players.filter(function (player) {
           return player.id !== message.id;
         });
         updateScoreboard();
         updateLobbyUI();
+        break;
+
+      case 'chat':
+        appendChatMessage(message);
+        break;
+
+      case 'voiceHello':
+        handleVoiceHelloForGuest(message);
+        break;
+
+      case 'voiceSignal':
+        handleVoiceSignal(String(message.from || ''), message.payload);
         break;
 
       case 'gameOver':
@@ -1929,6 +2108,7 @@ document.addEventListener('DOMContentLoaded', function () {
       sendStateTo(connection);
       broadcastLobby();
       updateLobbyUI();
+      announceVoiceTo(connection.peer, name);
       return;
     }
 
@@ -1978,6 +2158,7 @@ document.addEventListener('DOMContentLoaded', function () {
     broadcastLobby();
     updateLobbyUI();
     saveHostSnapshot();
+    announceVoiceTo(connection.peer, name);
   }
 
   function startGame() {
@@ -2067,7 +2248,17 @@ document.addEventListener('DOMContentLoaded', function () {
     readyPlayers = new Set();
     roundActive = true;
     lastRoundPayload = null;
+    votingActive = false;
+    votesByPlayer = {};
+    votingPayload = null;
+    myVoteSelections = {};
+    votesSubmitted = false;
+    votingSubmitBtn = null;
+    votingStatusEl = null;
+    votingTimerEl = null;
     clearInterval(timerInterval);
+    clearInterval(votingCountdown);
+    votingCountdown = null;
     clearTimeout(finishTimer);
     players.forEach(function (player) {
       progressByPlayer[player.id] = 0;
@@ -2257,6 +2448,11 @@ document.addEventListener('DOMContentLoaded', function () {
   function updateRoundHint() {
     if (!turnHint) return;
 
+    if (votingActive) {
+      turnHint.textContent = tr('online.votingHint');
+      return;
+    }
+
     if (!roundActive) {
       turnHint.textContent = tr('online.roundEnded');
       return;
@@ -2414,7 +2610,8 @@ document.addEventListener('DOMContentLoaded', function () {
 
     if (!autoSubmit) {
       const requiredValid = ['name', 'country'].every(function (category) {
-        return isAnswerValid(category, answers[category] || '');
+        const value = String(answers[category] || '').trim();
+        return value.length > 0 && startsWithLetter(value);
       });
 
       if (!requiredValid) {
@@ -2432,13 +2629,9 @@ document.addEventListener('DOMContentLoaded', function () {
     clearInterval(timerInterval);
     stopTypingSound();
 
-    const valid = validateAnswers(answers);
-
     inputs.forEach(function (input) {
-      const category = input.dataset.category;
       input.disabled = true;
-      input.classList.toggle('valid', Boolean(valid[category]));
-      input.classList.toggle('invalid', !valid[category] && input.value.trim().length > 0);
+      input.classList.remove('valid', 'invalid');
     });
 
     submitBtn.disabled = true;
@@ -2481,7 +2674,7 @@ document.addEventListener('DOMContentLoaded', function () {
   }
 
   function finishRound() {
-    if (!isHost || !roundActive) return;
+    if (!isHost || !roundActive || votingActive) return;
 
     captureMyAnswers();
     roundActive = false;
@@ -2489,7 +2682,126 @@ document.addEventListener('DOMContentLoaded', function () {
     clearInterval(timerInterval);
     clearTimeout(finishTimer);
 
-    const payloadPlayers = calculateRoundScores();
+    votesByPlayer = {};
+    myVoteSelections = {};
+    votesSubmitted = false;
+    votingActive = true;
+    votingPayload = buildVotingPayload();
+
+    const message = {
+      type: 'votingStart',
+      round: round,
+      letter: letter,
+      categories: categories,
+      players: votingPayload.players
+    };
+
+    updateRoundHint();
+    sendAll(message);
+    beginVoting(message);
+    saveHostSnapshot();
+  }
+
+  function buildVotingPayload() {
+    return {
+      players: players.map(function (player) {
+        return {
+          id: player.id,
+          name: player.name,
+          connected: player.connected !== false,
+          auto: Boolean(player.auto || autoPlayers.has(player.id)),
+          answers: sanitizeAnswers(answersByPlayer[player.id])
+        };
+      })
+    };
+  }
+
+  function beginVoting(message) {
+    if (gameOver) return;
+
+    closeRoundModal();
+    roundActive = false;
+    votingActive = true;
+    votesByPlayer = {};
+    myVoteSelections = {};
+    votesSubmitted = false;
+    votingSubmitBtn = null;
+    votingStatusEl = null;
+    votingTimerEl = null;
+    clearInterval(timerInterval);
+    stopTypingSound();
+    enableInputs(false);
+
+    round = Number(message.round) || round;
+    letter = String(message.letter || letter).toUpperCase().slice(0, 1);
+    categories = sanitizeCategories(message.categories || categories);
+    votingPayload = { players: sanitizeVotingPlayers(message.players) };
+
+    updateRoundHint();
+    updateScoreboard();
+    showVotingModal(votingPayload);
+    startVotingTimer();
+  }
+
+  function startVotingTimer() {
+    clearInterval(votingCountdown);
+    votingCountdown = null;
+
+    const deadline = Date.now() + VOTE_TIME * 1000;
+
+    const tick = function () {
+      if (!votingActive || !votingTimerEl) return;
+      const remaining = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+      votingTimerEl.textContent = tr('online.voteTimeLeft', { seconds: remaining });
+    };
+
+    tick();
+    votingCountdown = window.setInterval(tick, 1000);
+
+    if (!isHost) return;
+
+    clearTimeout(finishTimer);
+    finishTimer = window.setTimeout(function () {
+      if (votingActive) finishVoting();
+    }, VOTE_TIME * 1000);
+  }
+
+  function handleVotes(message, connection) {
+    if (!isHost || !votingActive) return;
+
+    votesByPlayer[connection.peer] = sanitizeVotes(message.votes);
+    maybeFinishVoting();
+  }
+
+  function maybeFinishVoting() {
+    if (!isHost || !votingActive) return;
+
+    const voters = players.filter(function (player) {
+      return player.connected !== false && !(player.auto || autoPlayers.has(player.id));
+    });
+
+    if (!voters.length) {
+      finishVoting();
+      return;
+    }
+
+    const missing = voters.some(function (player) {
+      return !Object.prototype.hasOwnProperty.call(votesByPlayer, player.id);
+    });
+
+    if (!missing) finishVoting();
+  }
+
+  function finishVoting() {
+    if (!isHost || !votingActive) return;
+
+    clearTimeout(finishTimer);
+    clearInterval(votingCountdown);
+    votingCountdown = null;
+    votingActive = false;
+
+    const valid = resolveValidity();
+    const payloadPlayers = calculateRoundScores(valid);
     const payload = {
       type: 'roundEnd',
       round: round,
@@ -2506,14 +2818,54 @@ document.addEventListener('DOMContentLoaded', function () {
     saveHostSnapshot();
   }
 
-  function calculateRoundScores() {
+  function resolveValidity() {
+    const result = {};
+    const payloadPlayers =
+      votingPayload && Array.isArray(votingPayload.players) ? votingPayload.players : [];
+
+    payloadPlayers.forEach(function (player) {
+      result[player.id] = {};
+    });
+
+    categories.forEach(function (category) {
+      payloadPlayers.forEach(function (player) {
+        const answer = String(
+          player.answers && player.answers[category] ? player.answers[category] : ''
+        ).trim();
+
+        if (!answer) {
+          result[player.id][category] = false;
+          return;
+        }
+
+        let validVotes = 0;
+        let invalidVotes = 0;
+
+        Object.keys(votesByPlayer).forEach(function (voterId) {
+          if (voterId === player.id) return;
+          const voter = votesByPlayer[voterId];
+          if (!voter || !voter[player.id]) return;
+          const choice = voter[player.id][category];
+          if (choice === true) validVotes += 1;
+          else if (choice === false) invalidVotes += 1;
+        });
+
+        result[player.id][category] =
+          validVotes + invalidVotes === 0 ? true : validVotes >= invalidVotes;
+      });
+    });
+
+    return result;
+  }
+
+  function calculateRoundScores(validMap) {
     const result = players.map(function (player) {
       const answers = sanitizeAnswers(answersByPlayer[player.id]);
       return {
         id: player.id,
         name: player.name,
         answers: answers,
-        valid: validateAnswers(answers),
+        valid: validMap[player.id] || {},
         points: 0,
         penalty: clampPenalty(penalties[player.id]),
         score: player.score
@@ -2531,21 +2883,9 @@ document.addEventListener('DOMContentLoaded', function () {
         groups[key].push(player);
       });
 
-      const groupKeys = Object.keys(groups);
-      const totalValidAnswers = groupKeys.reduce(function (sum, key) {
-        return sum + groups[key].length;
-      }, 0);
-
-      groupKeys.forEach(function (key) {
+      Object.keys(groups).forEach(function (key) {
         const group = groups[key];
-        let points = 10;
-
-        if (totalValidAnswers === 1) {
-          points = 20;
-        } else if (group.length > 1) {
-          points = 5;
-        }
-
+        const points = group.length > 1 ? 5 : 10;
         group.forEach(function (player) {
           player.points += points;
         });
@@ -2568,8 +2908,11 @@ document.addEventListener('DOMContentLoaded', function () {
     if (gameOver) return;
 
     roundActive = false;
+    votingActive = false;
     stopTypingSound();
     clearInterval(timerInterval);
+    clearInterval(votingCountdown);
+    votingCountdown = null;
     clearTimeout(finishTimer);
     round = Number(message.round) || round;
     letter = String(message.letter || letter).toUpperCase().slice(0, 1);
@@ -2714,23 +3057,6 @@ document.addEventListener('DOMContentLoaded', function () {
         rowEl.appendChild(line);
       });
 
-      const suggestion = pickSuggestion(category);
-
-      if (suggestion) {
-        const line = document.createElement('div');
-        line.className = 'game-detail-line';
-
-        const label = document.createElement('span');
-        label.textContent = tr('game.correctAnswer');
-
-        const value = document.createElement('strong');
-        value.textContent = suggestion;
-
-        line.appendChild(label);
-        line.appendChild(value);
-        rowEl.appendChild(line);
-      }
-
       detailsBody.appendChild(rowEl);
     });
 
@@ -2801,10 +3127,192 @@ document.addEventListener('DOMContentLoaded', function () {
     }, 60);
   }
 
+  function showVotingModal(payload) {
+    closeRoundModal();
+    myVoteSelections = {};
+    votesSubmitted = false;
+
+    payload.players.forEach(function (player) {
+      if (player.id === myId) return;
+      myVoteSelections[player.id] = {};
+      categories.forEach(function (category) {
+        const answer = player.answers && player.answers[category]
+          ? String(player.answers[category]).trim()
+          : '';
+        myVoteSelections[player.id][category] = answer.length > 0;
+      });
+    });
+
+    const modal = document.createElement('div');
+    modal.className = 'game-modal';
+
+    const card = document.createElement('div');
+    card.className = 'game-modal-card vote-card';
+    card.setAttribute('role', 'dialog');
+    card.setAttribute('aria-modal', 'true');
+
+    const title = document.createElement('h2');
+    title.className = 'game-modal-title';
+    title.textContent = tr('online.votingTitle', { round: round });
+
+    const subtitle = document.createElement('p');
+    subtitle.className = 'game-modal-subtitle';
+    subtitle.textContent = tr('online.votingSubtitle');
+
+    const scoring = document.createElement('p');
+    scoring.className = 'vote-scoring';
+    scoring.textContent = tr('online.votingScoring');
+
+    const timer = document.createElement('p');
+    timer.className = 'vote-timer';
+    timer.textContent = tr('online.voteTimeLeft', { seconds: VOTE_TIME });
+    votingTimerEl = timer;
+
+    const body = document.createElement('div');
+    body.className = 'game-modal-body vote-body';
+
+    categories.forEach(function (category) {
+      const section = document.createElement('div');
+      section.className = 'vote-category';
+
+      const heading = document.createElement('div');
+      heading.className = 'vote-category-title';
+      heading.textContent = getCategoryName(category);
+      section.appendChild(heading);
+
+      payload.players.forEach(function (player) {
+        const answer = player.answers && player.answers[category]
+          ? String(player.answers[category]).trim()
+          : '';
+
+        const row = document.createElement('div');
+        row.className = 'vote-row';
+
+        const name = document.createElement('span');
+        name.className = 'vote-player';
+        name.textContent =
+          player.name + (player.id === myId ? tr('common.youSuffix') : '');
+        row.appendChild(name);
+
+        const value = document.createElement('strong');
+        value.className = 'vote-answer';
+        value.textContent = answer || tr('online.voteBlank');
+        if (!answer) value.classList.add('is-blank');
+        row.appendChild(value);
+
+        if (player.id === myId) {
+          const own = document.createElement('span');
+          own.className = 'vote-own';
+          own.textContent = tr('online.voteYourAnswer');
+          row.appendChild(own);
+        } else if (!answer) {
+          row.classList.add('is-blank');
+        } else {
+          const controls = document.createElement('div');
+          controls.className = 'vote-controls';
+
+          const yes = document.createElement('button');
+          yes.type = 'button';
+          yes.className =
+            'vote-btn is-yes' +
+            (myVoteSelections[player.id][category] ? ' is-selected' : '');
+          yes.textContent = tr('online.voteValid');
+
+          const no = document.createElement('button');
+          no.type = 'button';
+          no.className =
+            'vote-btn is-no' +
+            (myVoteSelections[player.id][category] ? '' : ' is-selected');
+          no.textContent = tr('online.voteInvalid');
+
+          yes.addEventListener('click', function () {
+            if (votesSubmitted) return;
+            myVoteSelections[player.id][category] = true;
+            yes.classList.add('is-selected');
+            no.classList.remove('is-selected');
+          });
+
+          no.addEventListener('click', function () {
+            if (votesSubmitted) return;
+            myVoteSelections[player.id][category] = false;
+            no.classList.add('is-selected');
+            yes.classList.remove('is-selected');
+          });
+
+          controls.appendChild(yes);
+          controls.appendChild(no);
+          row.appendChild(controls);
+        }
+
+        section.appendChild(row);
+      });
+
+      body.appendChild(section);
+    });
+
+    const status = document.createElement('p');
+    status.className = 'vote-status';
+    votingStatusEl = status;
+
+    const submit = document.createElement('button');
+    submit.type = 'button';
+    submit.className = 'btn btn-primary';
+    submit.textContent = tr('online.submitVotes');
+    submit.addEventListener('click', submitVotes);
+    votingSubmitBtn = submit;
+
+    const actions = document.createElement('div');
+    actions.className = 'game-modal-actions vote-actions';
+    actions.appendChild(submit);
+
+    card.appendChild(title);
+    card.appendChild(subtitle);
+    card.appendChild(scoring);
+    card.appendChild(timer);
+    card.appendChild(body);
+    card.appendChild(status);
+    card.appendChild(actions);
+    modal.appendChild(card);
+    document.body.appendChild(modal);
+    roundModal = modal;
+
+    window.setTimeout(function () {
+      submit.focus();
+    }, 60);
+  }
+
+  function submitVotes() {
+    if (!votingActive || votesSubmitted) return;
+
+    const votes = {};
+    Object.keys(myVoteSelections).forEach(function (playerId) {
+      if (playerId === myId) return;
+      votes[playerId] = myVoteSelections[playerId];
+    });
+
+    votesSubmitted = true;
+    if (votingStatusEl) votingStatusEl.textContent = tr('online.votesSent');
+    if (votingSubmitBtn) {
+      votingSubmitBtn.disabled = true;
+      votingSubmitBtn.textContent = tr('online.submitVotes');
+    }
+
+    if (isHost) {
+      votesByPlayer[myId] = sanitizeVotes(votes);
+      maybeFinishVoting();
+      return;
+    }
+
+    send({ type: 'votes', votes: votes });
+  }
+
   function closeRoundModal() {
     if (!roundModal) return;
     roundModal.remove();
     roundModal = null;
+    votingSubmitBtn = null;
+    votingStatusEl = null;
+    votingTimerEl = null;
   }
 
   function handleNextRound() {
@@ -2847,6 +3355,8 @@ document.addEventListener('DOMContentLoaded', function () {
 
     if (!player || id === myId) return;
 
+    closeVoicePeer(id);
+
     if (!lobbyStarted) {
       removePlayer(id, false);
       saveHostSnapshot();
@@ -2862,6 +3372,8 @@ document.addEventListener('DOMContentLoaded', function () {
     updateScoreboard();
     updateLobbyUI();
     updateRoundHint();
+
+    if (votingActive) maybeFinishVoting();
 
     sendAll({
       type: 'playerOffline',
@@ -2923,6 +3435,8 @@ document.addEventListener('DOMContentLoaded', function () {
         updateRoundHint();
         maybeFinishRound();
       }
+
+      if (votingActive) maybeFinishVoting();
     }
 
     updateScoreboard();
@@ -3073,6 +3587,35 @@ document.addEventListener('DOMContentLoaded', function () {
     saveHostSnapshot();
   }
 
+  function wakeConnection(force) {
+    if (leaving || gameOver) return;
+
+    if (!peer || peer._closed) {
+      if (!roomCode || roomCode.length !== 5) return;
+      if (isHost) {
+        createHostPeer();
+      } else if (!guestConnected) {
+        connectToHost(roomCode);
+      }
+      return;
+    }
+
+    if (typeof peer.wake === 'function') {
+      peer.wake(Boolean(force));
+      return;
+    }
+
+    if (typeof peer.isConnected === 'function' && peer.isConnected() && !force) return;
+
+    if (typeof peer.reconnect === 'function') {
+      try {
+        peer.reconnect();
+      } catch (error) {
+        /* ignorar */
+      }
+    }
+  }
+
   function continueConnection() {
     playSound('button');
 
@@ -3127,6 +3670,8 @@ document.addEventListener('DOMContentLoaded', function () {
 
     if (!removed) return;
 
+    closeVoicePeer(id);
+
     players = players.filter(function (player) {
       return player.id !== id;
     });
@@ -3135,6 +3680,7 @@ document.addEventListener('DOMContentLoaded', function () {
     delete answersByPlayer[id];
     delete penalties[id];
     delete progressByPlayer[id];
+    delete votesByPlayer[id];
 
     if (notify && isHost) {
       sendAll({ type: 'playerLeft', id: id, name: removed.name });
@@ -3160,6 +3706,8 @@ document.addEventListener('DOMContentLoaded', function () {
     if (roundActive) {
       updateRoundHint();
       maybeFinishRound();
+    } else if (votingActive) {
+      maybeFinishVoting();
     }
   }
 
@@ -3307,6 +3855,43 @@ document.addEventListener('DOMContentLoaded', function () {
     });
   }
 
+  function sanitizeVotingPlayers(value) {
+    const list = Array.isArray(value) ? value : [];
+    return list.filter(function (player) {
+      return player && typeof player.id === 'string';
+    }).map(function (player) {
+      return {
+        id: player.id,
+        name: String(player.name || tr('common.player')).slice(0, 18),
+        connected: player.connected !== false,
+        auto: Boolean(player.auto),
+        answers: sanitizeAnswers(player.answers)
+      };
+    });
+  }
+
+  function sanitizeVotes(value) {
+    const result = {};
+
+    if (!value || typeof value !== 'object') return result;
+
+    Object.keys(value).forEach(function (playerId) {
+      if (typeof playerId !== 'string') return;
+      const playerVotes = value[playerId];
+      if (!playerVotes || typeof playerVotes !== 'object') return;
+
+      const entry = {};
+      categories.forEach(function (category) {
+        if (typeof playerVotes[category] === 'boolean') {
+          entry[category] = playerVotes[category];
+        }
+      });
+      result[playerId] = entry;
+    });
+
+    return result;
+  }
+
   function sanitizeProgress(value) {
     const result = {};
 
@@ -3410,6 +3995,8 @@ document.addEventListener('DOMContentLoaded', function () {
       });
     }
 
+    updateChatAvailability();
+
     if (isHost) {
       startOnlineBtn.classList.remove('hidden');
       startOnlineBtn.disabled = players.length < 2 || lobbyStarted || !hostReady;
@@ -3452,6 +4039,9 @@ document.addEventListener('DOMContentLoaded', function () {
     stopTypingSound();
     clearInterval(timerInterval);
     clearTimeout(finishTimer);
+    stopVoiceChat();
+    closeChatPanel();
+    updateChatAvailability();
 
     if (!gameRecorded && window.STOP_AUTH) {
       gameRecorded = true;
@@ -3683,11 +4273,698 @@ document.addEventListener('DOMContentLoaded', function () {
     cancelBtn.classList.add('hidden');
   }
 
+  function updateChatAvailability() {
+    if (!chatToggle) return;
+    const available = Boolean(lobbyStarted) && !gameOver && !leaving;
+    chatToggle.classList.toggle('hidden', !available);
+    if (!available && chatOpen) closeChatPanel();
+  }
+
+  function setupChat() {
+    if (!chatToggle || !chatPanel) return;
+
+    chatInput.placeholder = tr('chat.placeholder');
+    chatMessagesEl.innerHTML = '';
+    setChatMode('text');
+    setVoiceStatus(tr('chat.voiceHint'));
+    updateChatAvailability();
+
+    chatToggle.addEventListener('click', toggleChatPanel);
+    chatCloseBtn.addEventListener('click', closeChatPanel);
+    chatTabText.addEventListener('click', function () {
+      setChatMode('text');
+    });
+    chatTabVoice.addEventListener('click', function () {
+      setChatMode('voice');
+    });
+    chatForm.addEventListener('submit', function (event) {
+      event.preventDefault();
+      sendChatText();
+    });
+    voiceToggleBtn.addEventListener('click', toggleVoice);
+
+    chatAudioContainer = document.createElement('div');
+    chatAudioContainer.className = 'chat-voice-audios';
+    document.body.appendChild(chatAudioContainer);
+  }
+
+  function toggleChatPanel() {
+    if (chatPanel.classList.contains('hidden')) {
+      openChatPanel();
+    } else {
+      closeChatPanel();
+    }
+  }
+
+  function openChatPanel() {
+    if (!chatToggle || chatToggle.classList.contains('hidden')) return;
+    chatPanel.classList.remove('hidden');
+    chatToggle.setAttribute('aria-expanded', 'true');
+    chatOpen = true;
+    chatUnread = 0;
+    updateChatBadge();
+    if (!chatModeVoice) chatInput.focus();
+    scrollChatToBottom(true);
+  }
+
+  function closeChatPanel() {
+    chatPanel.classList.add('hidden');
+    chatToggle.setAttribute('aria-expanded', 'false');
+    chatOpen = false;
+  }
+
+  function setChatMode(mode) {
+    chatModeVoice = mode === 'voice';
+    chatTabText.classList.toggle('is-active', !chatModeVoice);
+    chatTabVoice.classList.toggle('is-active', chatModeVoice);
+    chatTabText.setAttribute('aria-selected', String(!chatModeVoice));
+    chatTabVoice.setAttribute('aria-selected', String(chatModeVoice));
+    chatViewText.classList.toggle('hidden', chatModeVoice);
+    chatViewVoice.classList.toggle('hidden', !chatModeVoice);
+    if (!chatModeVoice && chatOpen) chatInput.focus();
+    updateVoiceUI();
+  }
+
+  function updateChatBadge() {
+    if (!chatBadge) return;
+    chatBadge.textContent = String(chatUnread);
+    chatBadge.classList.toggle('hidden', chatUnread <= 0);
+  }
+
+  function sanitizeChatText(value) {
+    return String(value || '')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, CHAT_MAX_LENGTH);
+  }
+
+  function findPlayerName(id) {
+    const player = players.find(function (entry) {
+      return entry.id === id;
+    });
+    return player ? player.name : '';
+  }
+
+  function normalizeChatMessage(message, fallbackFrom) {
+    return {
+      id: String((message && message.id) || ''),
+      from: String((message && message.from) || fallbackFrom || ''),
+      name: String((message && message.name) || '').slice(0, 18),
+      text: sanitizeChatText(message && message.text),
+      time: Number(message && message.time) || Date.now()
+    };
+  }
+
+  function formatChatTime(time) {
+    try {
+      return new Date(time).toLocaleTimeString([], {
+        hour: '2-digit',
+        minute: '2-digit'
+      });
+    } catch (error) {
+      return '';
+    }
+  }
+
+  function scrollChatToBottom(force) {
+    if (!chatMessagesEl) return;
+    const nearBottom =
+      chatMessagesEl.scrollHeight -
+        chatMessagesEl.scrollTop -
+        chatMessagesEl.clientHeight <
+      80;
+    if (force || nearBottom) {
+      chatMessagesEl.scrollTop = chatMessagesEl.scrollHeight;
+    }
+  }
+
+  function appendChatMessage(payload) {
+    if (!chatMessagesEl) return;
+
+    const message = normalizeChatMessage(payload);
+    if (!message.text) return;
+
+    const mine = message.from === myId || (!message.from && isHost);
+    const item = document.createElement('li');
+    item.className = 'chat-message' + (mine ? ' is-mine' : '');
+
+    const author = document.createElement('span');
+    author.className = 'chat-author';
+    author.textContent = mine
+      ? tr('chat.you')
+      : message.name || findPlayerName(message.from) || tr('online.opponentName');
+
+    const text = document.createElement('span');
+    text.className = 'chat-text';
+    text.textContent = message.text;
+
+    const time = document.createElement('span');
+    time.className = 'chat-time';
+    time.textContent = formatChatTime(message.time);
+
+    item.appendChild(author);
+    item.appendChild(text);
+    item.appendChild(time);
+    chatMessagesEl.appendChild(item);
+
+    while (chatMessagesEl.childElementCount > 200) {
+      chatMessagesEl.removeChild(chatMessagesEl.firstElementChild);
+    }
+
+    scrollChatToBottom(mine);
+
+    if (!mine && !chatOpen) {
+      chatUnread += 1;
+      updateChatBadge();
+    }
+  }
+
+  function sendChatText() {
+    const text = sanitizeChatText(chatInput.value);
+    if (!text) return;
+    chatInput.value = '';
+
+    const message = {
+      type: 'chat',
+      id: 'c-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 7),
+      from: myId,
+      name: myName,
+      text: text,
+      time: Date.now()
+    };
+
+    appendChatMessage(message);
+
+    if (isHost) {
+      sendAll(message);
+    } else if (conn && conn.open) {
+      safeSend(conn, message);
+    }
+  }
+
+  function handleChatFromPlayer(peerId, message) {
+    const text = sanitizeChatText(message && message.text);
+    if (!text) return;
+
+    const payload = {
+      type: 'chat',
+      id: String((message && message.id) || ''),
+      from: peerId,
+      name: findPlayerName(peerId) || String((message && message.name) || '').slice(0, 18),
+      text: text,
+      time: Number(message && message.time) || Date.now()
+    };
+
+    appendChatMessage(payload);
+    sendAllExcept(peerId, payload);
+  }
+
+  function toggleVoice() {
+    if (chatVoiceEnabled) disableVoice();
+    else enableVoice();
+  }
+
+  function enableVoice() {
+    if (chatVoiceBusy || chatVoiceEnabled) return;
+
+    if (
+      !navigator.mediaDevices ||
+      typeof navigator.mediaDevices.getUserMedia !== 'function' ||
+      typeof window.RTCPeerConnection !== 'function'
+    ) {
+      setVoiceStatus(tr('chat.voiceUnsupported'));
+      return;
+    }
+
+    chatVoiceBusy = true;
+    setVoiceStatus(tr('chat.voiceRequesting'));
+
+    navigator.mediaDevices
+      .getUserMedia({
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true
+        },
+        video: false
+      })
+      .then(function (stream) {
+        chatVoiceBusy = false;
+        chatVoiceStream = stream;
+        chatVoiceEnabled = true;
+        updateVoiceUI();
+        setVoiceStatus(tr('chat.voiceOn'));
+        announceVoice(true);
+        players.forEach(function (player) {
+          if (player.id !== myId && player.connected !== false) {
+            ensureVoicePeer(player.id, player.name, true);
+          }
+        });
+      })
+      .catch(function () {
+        chatVoiceBusy = false;
+        chatVoiceEnabled = false;
+        updateVoiceUI();
+        setVoiceStatus(tr('chat.voiceDenied'));
+      });
+  }
+
+  function disableVoice() {
+    if (!chatVoiceEnabled && !chatVoiceStream) return;
+    announceVoice(false);
+    stopVoiceChat();
+    setVoiceStatus(tr('chat.voiceOff'));
+  }
+
+  function stopVoiceChat() {
+    chatVoiceEnabled = false;
+    chatVoiceBusy = false;
+
+    if (chatVoiceStream) {
+      chatVoiceStream.getTracks().forEach(function (track) {
+        try {
+          track.stop();
+        } catch (error) {
+          /* ignorar */
+        }
+      });
+      chatVoiceStream = null;
+    }
+
+    closeAllVoicePeers();
+    updateVoiceUI();
+  }
+
+  function announceVoice(active) {
+    const message = {
+      type: 'voiceHello',
+      active: Boolean(active),
+      id: myId,
+      name: myName
+    };
+
+    if (isHost) {
+      sendAll(message);
+    } else if (conn && conn.open) {
+      safeSend(conn, message);
+    }
+  }
+
+  function announceVoiceTo(remoteId, name) {
+    if (!chatVoiceEnabled) return;
+
+    if (isHost) {
+      const connection = hostConns.get(remoteId);
+      if (connection && connection.open) {
+        safeSend(connection, {
+          type: 'voiceHello',
+          active: true,
+          id: 'host',
+          name: myName
+        });
+      }
+    } else if (conn && conn.open) {
+      safeSend(conn, {
+        type: 'voiceHello',
+        active: true,
+        id: myId,
+        name: myName
+      });
+    }
+
+    ensureVoicePeer(remoteId, name, true);
+  }
+
+  function handleVoiceHelloFromHost(peerId, message) {
+    const name =
+      findPlayerName(peerId) ||
+      String((message && message.name) || '').slice(0, 18) ||
+      tr('online.guestName');
+    const active = Boolean(message && message.active);
+
+    if (active) {
+      chatVoiceNames.set(peerId, name);
+      if (chatVoiceEnabled) ensureVoicePeer(peerId, name, true);
+    } else {
+      closeVoicePeer(peerId);
+    }
+
+    sendAllExcept(peerId, {
+      type: 'voiceHello',
+      active: active,
+      id: peerId,
+      name: name
+    });
+    updateVoiceUI();
+  }
+
+  function handleVoiceHelloForGuest(message) {
+    const remoteId = String((message && message.id) || '');
+    if (!remoteId || remoteId === myId) return;
+
+    const name =
+      findPlayerName(remoteId) ||
+      String((message && message.name) || '').slice(0, 18) ||
+      tr('online.opponentName');
+
+    if (message && message.active) {
+      chatVoiceNames.set(remoteId, name);
+      if (chatVoiceEnabled) ensureVoicePeer(remoteId, name, true);
+    } else {
+      closeVoicePeer(remoteId);
+    }
+
+    updateVoiceUI();
+  }
+
+  function routeVoiceSignal(peerId, message) {
+    const to = String((message && message.to) || '');
+    if (!to) return;
+
+    if (to === 'host') {
+      handleVoiceSignal(peerId, message && message.payload);
+      return;
+    }
+
+    const target = hostConns.get(to);
+    if (target && target.open) {
+      safeSend(target, {
+        type: 'voiceSignal',
+        from: peerId,
+        payload: message && message.payload
+      });
+    }
+  }
+
+  function sendVoiceSignal(remoteId, payload) {
+    if (!remoteId) return;
+
+    const message = {
+      type: 'voiceSignal',
+      to: remoteId,
+      from: myId,
+      payload: payload
+    };
+
+    if (isHost) {
+      const target = hostConns.get(remoteId);
+      if (target && target.open) safeSend(target, message);
+    } else if (conn && conn.open) {
+      safeSend(conn, message);
+    }
+  }
+
+  function voiceShouldInitiate(remoteId) {
+    return String(myId) < String(remoteId);
+  }
+
+  function ensureVoicePeer(remoteId, name, restart) {
+    if (!chatVoiceEnabled || !chatVoiceStream) return null;
+    if (!remoteId || remoteId === myId) return null;
+    if (typeof window.RTCPeerConnection !== 'function') return null;
+
+    let pc = chatVoicePeers.get(remoteId);
+
+    if (pc) {
+      const settled =
+        pc.connectionState === 'connected' || pc.connectionState === 'connecting';
+      if (!restart || settled) {
+        if (name) chatVoiceNames.set(remoteId, name);
+        return pc;
+      }
+      closeVoicePeer(remoteId);
+      pc = null;
+    }
+
+    try {
+      pc = new window.RTCPeerConnection({ iceServers: ICE_SERVERS });
+    } catch (error) {
+      return null;
+    }
+
+    chatVoicePeers.set(remoteId, pc);
+    if (name) chatVoiceNames.set(remoteId, name);
+    chatVoicePendingIce.set(remoteId, []);
+
+    chatVoiceStream.getTracks().forEach(function (track) {
+      try {
+        pc.addTrack(track, chatVoiceStream);
+      } catch (error) {
+        /* ignorar */
+      }
+    });
+
+    pc.onicecandidate = function (event) {
+      if (event.candidate) {
+        sendVoiceSignal(remoteId, {
+          kind: 'candidate',
+          candidate: event.candidate
+        });
+      }
+    };
+
+    pc.ontrack = function (event) {
+      const stream =
+        event.streams && event.streams[0]
+          ? event.streams[0]
+          : new MediaStream([event.track]);
+      attachRemoteAudio(remoteId, stream);
+    };
+
+    pc.onconnectionstatechange = function () {
+      if (pc.connectionState === 'failed') {
+        try {
+          pc.close();
+        } catch (error) {
+          /* ignorar */
+        }
+        chatVoicePeers.delete(remoteId);
+        window.setTimeout(function () {
+          ensureVoicePeer(remoteId, chatVoiceNames.get(remoteId), true);
+        }, 1800);
+      }
+      updateVoiceUI();
+    };
+
+    if (voiceShouldInitiate(remoteId)) {
+      pc.createOffer()
+        .then(function (offer) {
+          return pc.setLocalDescription(offer);
+        })
+        .then(function () {
+          sendVoiceSignal(remoteId, {
+            kind: 'offer',
+            sdp: pc.localDescription
+          });
+        })
+        .catch(function () {
+          /* ignorar */
+        });
+    }
+
+    updateVoiceUI();
+    return pc;
+  }
+
+  function handleVoiceSignal(fromId, payload) {
+    const remoteId = String(fromId || '');
+    if (!remoteId || remoteId === myId) return;
+    if (!payload || typeof payload !== 'object') return;
+    if (!chatVoiceEnabled) return;
+
+    const kind = String(payload.kind || '');
+
+    if (kind === 'offer') {
+      const pc = ensureVoicePeer(remoteId);
+      if (!pc) return;
+      pc.setRemoteDescription(new RTCSessionDescription(payload.sdp))
+        .then(function () {
+          flushVoiceIce(remoteId);
+          return pc.createAnswer();
+        })
+        .then(function (answer) {
+          return pc.setLocalDescription(answer);
+        })
+        .then(function () {
+          sendVoiceSignal(remoteId, {
+            kind: 'answer',
+            sdp: pc.localDescription
+          });
+        })
+        .catch(function () {
+          /* ignorar */
+        });
+      return;
+    }
+
+    if (kind === 'answer') {
+      const pc = chatVoicePeers.get(remoteId);
+      if (!pc) return;
+      pc.setRemoteDescription(new RTCSessionDescription(payload.sdp))
+        .then(function () {
+          flushVoiceIce(remoteId);
+        })
+        .catch(function () {
+          /* ignorar */
+        });
+      return;
+    }
+
+    if (kind === 'candidate') {
+      const pc = chatVoicePeers.get(remoteId);
+      if (!pc) return;
+
+      if (!pc.remoteDescription || !pc.remoteDescription.type) {
+        const queue = chatVoicePendingIce.get(remoteId) || [];
+        queue.push(payload.candidate);
+        chatVoicePendingIce.set(remoteId, queue);
+        return;
+      }
+
+      try {
+        pc.addIceCandidate(new RTCIceCandidate(payload.candidate)).catch(function () {
+          /* ignorar */
+        });
+      } catch (error) {
+        /* ignorar */
+      }
+    }
+  }
+
+  function flushVoiceIce(remoteId) {
+    const pc = chatVoicePeers.get(remoteId);
+    const queue = chatVoicePendingIce.get(remoteId) || [];
+    chatVoicePendingIce.set(remoteId, []);
+    if (!pc) return;
+
+    queue.forEach(function (candidate) {
+      try {
+        pc.addIceCandidate(new RTCIceCandidate(candidate)).catch(function () {
+          /* ignorar */
+        });
+      } catch (error) {
+        /* ignorar */
+      }
+    });
+  }
+
+  function attachRemoteAudio(remoteId, stream) {
+    if (!stream) return;
+
+    let audio = chatVoiceAudio.get(remoteId);
+    if (!audio) {
+      audio = document.createElement('audio');
+      audio.autoplay = true;
+      audio.setAttribute('playsinline', '');
+      audio.className = 'chat-voice-audio';
+      (chatAudioContainer || document.body).appendChild(audio);
+      chatVoiceAudio.set(remoteId, audio);
+    }
+
+    audio.srcObject = stream;
+    const promise = audio.play();
+    if (promise && typeof promise.catch === 'function') {
+      promise.catch(function () {
+        /* o navegador pode exigir um novo gesto */
+      });
+    }
+  }
+
+  function closeVoicePeer(remoteId) {
+    const pc = chatVoicePeers.get(remoteId);
+    if (pc) {
+      try {
+        pc.close();
+      } catch (error) {
+        /* ignorar */
+      }
+      chatVoicePeers.delete(remoteId);
+    }
+
+    chatVoicePendingIce.delete(remoteId);
+
+    const audio = chatVoiceAudio.get(remoteId);
+    if (audio) {
+      audio.srcObject = null;
+      audio.remove();
+      chatVoiceAudio.delete(remoteId);
+    }
+
+    chatVoiceNames.delete(remoteId);
+    updateVoiceUI();
+  }
+
+  function closeAllVoicePeers() {
+    chatVoicePeers.forEach(function (pc, id) {
+      try {
+        pc.close();
+      } catch (error) {
+        /* ignorar */
+      }
+      chatVoiceNames.delete(id);
+    });
+    chatVoicePeers.clear();
+    chatVoicePendingIce.clear();
+
+    chatVoiceAudio.forEach(function (audio) {
+      audio.srcObject = null;
+      audio.remove();
+    });
+    chatVoiceAudio.clear();
+  }
+
+  function setVoiceStatus(text) {
+    if (voiceStatusEl) voiceStatusEl.textContent = text;
+  }
+
+  function updateVoiceUI() {
+    if (!voiceToggleBtn) return;
+
+    voiceToggleBtn.textContent = chatVoiceEnabled
+      ? tr('chat.voiceDisable')
+      : tr('chat.voiceEnable');
+    voiceToggleBtn.classList.toggle('is-on', chatVoiceEnabled);
+    if (chatToggle) chatToggle.classList.toggle('has-voice', chatVoiceEnabled);
+
+    if (!voiceListEl) return;
+    voiceListEl.innerHTML = '';
+
+    const ids = Array.from(chatVoicePeers.keys());
+    if (!ids.length) {
+      const empty = document.createElement('li');
+      empty.className = 'chat-voice-empty';
+      empty.textContent = chatVoiceEnabled
+        ? tr('chat.voiceWaiting')
+        : tr('chat.voiceNone');
+      voiceListEl.appendChild(empty);
+      return;
+    }
+
+    ids.forEach(function (id) {
+      const item = document.createElement('li');
+      item.className = 'chat-voice-peer';
+
+      const label = document.createElement('span');
+      label.textContent = chatVoiceNames.get(id) || tr('online.opponentName');
+
+      const dot = document.createElement('span');
+      const pc = chatVoicePeers.get(id);
+      dot.className =
+        'chat-voice-dot' +
+        (pc && pc.connectionState === 'connected' ? ' is-on' : '');
+
+      item.appendChild(label);
+      item.appendChild(dot);
+      voiceListEl.appendChild(item);
+    });
+  }
+
   function hideOverlay() {
     overlay.classList.add('hidden');
     statusEl.classList.remove('is-error');
     cancelBtn.classList.remove('hidden');
     cancelBtn.textContent = tr('common.cancel');
+    updateChatAvailability();
   }
 
   function leaveOnline() {
@@ -3706,6 +4983,9 @@ document.addEventListener('DOMContentLoaded', function () {
   }
 
   function closeConnection() {
+    stopVoiceChat();
+    closeChatPanel();
+
     hostConns.forEach(function (connection) {
       try {
         connection.close();

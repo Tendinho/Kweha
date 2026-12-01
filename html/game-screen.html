@@ -9,7 +9,7 @@
   <title data-i18n="game.pageTitle">Kweha — Jogo</title>
   <link rel="stylesheet" href="/css/main.css" />
   <link rel="stylesheet" href="/css/menu-jogo.css" />
-  <link rel="stylesheet" href="/css/online.css?v=20261128b" />
+  <link rel="stylesheet" href="/css/online.css?v=20261201a" />
 </head>
 <body>
   <main class="notebook-page">
@@ -135,13 +135,49 @@
     </div>
   </div>
 
+  <button class="chat-toggle hidden" id="chat-toggle" type="button" aria-controls="chat-panel" aria-expanded="false" title="Chat">
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M4 4h16a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H9l-4 4v-4H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z" fill="currentColor" />
+    </svg>
+    <span class="chat-toggle-label" data-i18n="chat.open">Chat</span>
+    <span class="chat-badge hidden" id="chat-badge">0</span>
+  </button>
+
+  <section class="chat-panel hidden" id="chat-panel" aria-label="Chat da partida">
+    <header class="chat-head">
+      <h2 data-i18n="chat.title">Chat da partida</h2>
+      <button class="chat-close" id="chat-close" type="button" aria-label="Fechar chat" data-i18n-aria-label="chat.close">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg>
+      </button>
+    </header>
+
+    <div class="chat-tabs" role="tablist" aria-label="Modo de conversa">
+      <button class="chat-tab is-active" id="chat-tab-text" type="button" role="tab" aria-selected="true" data-i18n="chat.text">Texto</button>
+      <button class="chat-tab" id="chat-tab-voice" type="button" role="tab" aria-selected="false" data-i18n="chat.voice">Voz</button>
+    </div>
+
+    <div class="chat-view" id="chat-view-text">
+      <ul class="chat-messages" id="chat-messages" aria-live="polite"></ul>
+      <form class="chat-composer" id="chat-form">
+        <input class="input chat-input" id="chat-input" type="text" maxlength="500" placeholder="Escreve uma mensagem..." data-i18n-placeholder="chat.placeholder" autocomplete="off" enterkeyhint="send" />
+        <button class="btn btn-primary btn-sm" type="submit" id="chat-send" data-i18n="chat.send">Enviar</button>
+      </form>
+    </div>
+
+    <div class="chat-view hidden" id="chat-view-voice">
+      <p class="chat-voice-status" id="chat-voice-status" data-i18n="chat.voiceHint">Ativa o microfone para falar com os jogadores.</p>
+      <button class="btn btn-primary chat-voice-btn" id="voice-toggle" type="button" data-i18n="chat.voiceEnable">Ligar microfone</button>
+      <ul class="chat-voice-list" id="chat-voice-list"></ul>
+    </div>
+  </section>
+
   <script src="/js/storage.js?v=20261126b"></script>
-  <script src="/js/i18n.js?v=20261128b"></script>
+  <script src="/js/i18n.js?v=20261201a"></script>
   <script src="/js/words.js?v=20261128a"></script>
-  <script src="/js/words-expansion.js?v=20261128b"></script>
+  <script src="/js/words-expansion.js?v=20261201a"></script>
   <script src="/js/audio.js?v=20261126b"></script>
   <script src="/js/auth.js?v=20261126b"></script>
   <script src="/js/menu-jogo.js?v=20261128a"></script>
-  <script src="/js/online-game.js?v=20261128b"></script>
+  <script src="/js/online-game.js?v=20261201a"></script>
 </body>
 </html>
