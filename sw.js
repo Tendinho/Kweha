@@ -5,7 +5,7 @@
 
 'use strict';
 
-const CACHE_NAME = 'kweha-v2';
+const CACHE_NAME = 'kweha-v3';
 const CORE_ASSETS = [
   '/',
   '/login',
@@ -21,9 +21,12 @@ const CORE_ASSETS = [
   '/js/storage.js',
   '/js/i18n.js',
   '/js/install.js',
-  '/assets/icons/app-icon.svg',
+  '/assets/icons/favicon.ico',
+  '/assets/icons/favicon-16x16.png',
+  '/assets/icons/favicon-32x32.png',
   '/assets/icons/icon-192.png',
   '/assets/icons/icon-512.png',
+  '/assets/icons/maskable-512.png',
   '/assets/icons/apple-touch-icon.png'
 ];
 
