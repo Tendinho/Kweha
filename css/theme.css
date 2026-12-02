@@ -1,0 +1,786 @@
+/* ============================================================
+   Kweha — Temas
+   O tema claro é o original. O noturno redefine as cores base
+   e os pequenos detalhes que usam cores fixas.
+   ============================================================ */
+
+:root[data-theme='night'] {
+  --paper: #0e1626;
+  --paper-soft: #121d30;
+  --paper-edge: #1c2a42;
+  --ink: #e7eefb;
+  --ink-soft: #a9bad3;
+  --ink-faint: #7a8fab;
+  --ruled: rgba(120, 170, 255, 0.12);
+  --margin-line: #b6485f;
+  --navy: #eaf2ff;
+
+  --surface: #15223a;
+  --surface-2: #1a2b47;
+  --surface-3: #22344f;
+  --surface-input: #0f1a2b;
+  --border-soft: rgba(150, 185, 230, 0.16);
+  --border-strong: rgba(150, 185, 230, 0.28);
+
+  --shadow-soft: 0 18px 40px rgba(0, 0, 0, 0.55);
+  --shadow-card: 0 10px 24px rgba(0, 0, 0, 0.45);
+  --shadow-hard: 0 6px 0 rgba(0, 0, 0, 0.35);
+
+  color-scheme: dark;
+}
+
+/* ---------- Botão flutuante de tema ---------- */
+
+.theme-toggle {
+  position: fixed;
+  top: 80px;
+  right: 20px;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border: 2px solid rgba(16, 42, 67, 0.12);
+  border-radius: 50%;
+  background: rgba(255, 253, 244, 0.94);
+  color: var(--navy);
+  cursor: pointer;
+  box-shadow: var(--shadow-soft);
+  transition: transform 0.2s var(--ease-pop), background 0.2s, color 0.2s;
+}
+
+.theme-toggle svg {
+  width: 24px;
+  height: 24px;
+}
+
+.theme-toggle:hover {
+  transform: rotate(8deg) scale(1.08);
+}
+
+html[data-theme='night'] .theme-toggle {
+  background: var(--surface);
+  border-color: var(--border-soft);
+  color: #ffd166;
+}
+
+/* ---------- Base ---------- */
+
+html[data-theme='night'] body {
+  background: radial-gradient(circle at 50% -10%, #16283f 0%, #060b16 65%);
+  color: var(--ink);
+}
+
+html[data-theme='night'] .notebook-page {
+  background-color: var(--paper);
+  background-image:
+    radial-gradient(rgba(150, 185, 230, 0.05) 1px, transparent 1.6px),
+    radial-gradient(rgba(150, 185, 230, 0.032) 1px, transparent 1.6px),
+    repeating-linear-gradient(
+      to bottom,
+      transparent 0 31px,
+      var(--ruled) 31px 32px
+    ),
+    linear-gradient(
+      to right,
+      transparent 0 75px,
+      var(--margin-line) 75px 77px,
+      transparent 77px
+    );
+  background-size: 24px 24px, 36px 36px, 100% 32px, 100% 100%;
+  background-position: 0 0, 12px 12px, 0 0, 0 0;
+  box-shadow: inset 0 0 170px rgba(0, 0, 0, 0.6);
+}
+
+html[data-theme='night'] .notebook-page::before {
+  background:
+    radial-gradient(
+        circle at 30px 26px,
+        #05090f 0 6px,
+        #3a4f6b 6.5px 8px,
+        transparent 8.5px
+      )
+      0 0 / 58px 72px repeat-y,
+    linear-gradient(to right, rgba(0, 0, 0, 0.45), transparent 78%);
+}
+
+html[data-theme='night'] .notebook-page::after {
+  background:
+    radial-gradient(120% 75% at 100% 0%, rgba(90, 140, 220, 0.12), transparent 58%),
+    linear-gradient(
+      to bottom,
+      rgba(0, 0, 0, 0.32),
+      transparent 7%,
+      transparent 93%,
+      rgba(0, 0, 0, 0.4)
+    );
+}
+
+html[data-theme='night'] .screen-title,
+html[data-theme='night'] .menu-title,
+html[data-theme='night'] .winner-title {
+  text-shadow: 2px 2px 0 rgba(0, 0, 0, 0.55), 4px 4px 0 rgba(0, 0, 0, 0.3);
+}
+
+html[data-theme='night'] .eyebrow {
+  background: rgba(18, 184, 134, 0.18);
+  color: #5eead4;
+}
+
+/* ---------- Componentes comuns ---------- */
+
+html[data-theme='night'] .btn-ghost {
+  color: var(--ink);
+  border-color: var(--border-strong);
+  background: var(--surface);
+  box-shadow: 0 5px 0 rgba(0, 0, 0, 0.35), 0 10px 18px rgba(0, 0, 0, 0.35);
+}
+
+html[data-theme='night'] .btn-ghost:hover {
+  background: var(--surface-2);
+}
+
+html[data-theme='night'] .btn-back,
+html[data-theme='night'] .icon-btn,
+html[data-theme='night'] .sound-toggle {
+  background: var(--surface);
+  color: var(--ink);
+  border-color: var(--border-soft);
+  box-shadow: var(--shadow-card);
+}
+
+html[data-theme='night'] .btn-back:hover,
+html[data-theme='night'] .icon-btn:hover,
+html[data-theme='night'] .sound-toggle:hover {
+  background: var(--surface-2);
+}
+
+html[data-theme='night'] .input {
+  background: var(--surface-input);
+  border-color: var(--border-soft);
+  color: var(--ink);
+}
+
+html[data-theme='night'] .input:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 4px rgba(255, 122, 24, 0.24);
+}
+
+html[data-theme='night'] .sticker {
+  background: rgba(21, 34, 58, 0.7);
+  border-color: var(--border-soft);
+  color: var(--ink-soft);
+}
+
+html[data-theme='night'] .tape {
+  background: rgba(255, 214, 102, 0.28);
+}
+
+html[data-theme='night'] .install-modal-card {
+  border: 2px solid var(--border-soft);
+}
+
+/* ---------- Menu principal ---------- */
+
+html[data-theme='night'] .user-status {
+  background: var(--surface);
+  border-color: var(--border-soft);
+  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.4);
+}
+
+html[data-theme='night'] .account-card {
+  border-color: var(--border-soft);
+  background:
+    repeating-linear-gradient(
+      to bottom,
+      transparent 0 31px,
+      rgba(120, 170, 255, 0.07) 31px 32px
+    ),
+    linear-gradient(165deg, #17243b, #101a2c);
+  box-shadow: 0 14px 0 rgba(0, 0, 0, 0.35), 0 34px 60px rgba(0, 0, 0, 0.55);
+}
+
+html[data-theme='night'] .account-tabs {
+  background: rgba(150, 185, 230, 0.08);
+}
+
+html[data-theme='night'] .account-tab.is-active {
+  background: var(--surface-2);
+  color: var(--ink);
+  box-shadow: 0 3px 9px rgba(0, 0, 0, 0.4);
+}
+
+html[data-theme='night'] .account-stat {
+  background: var(--surface);
+  border-color: var(--border-soft);
+}
+
+html[data-theme='night'] .account-feedback.is-error {
+  color: #ff8095;
+}
+
+/* ---------- Categorias ---------- */
+
+html[data-theme='night'] .online-category-note,
+html[data-theme='night'] .step-pill {
+  background: rgba(47, 127, 224, 0.2);
+  color: #8ec5ff;
+}
+
+html[data-theme='night'] .difficulty-panel {
+  background: var(--surface);
+  border-color: var(--border-strong);
+}
+
+html[data-theme='night'] .difficulty-btn {
+  background: var(--surface);
+  border-color: var(--border-soft);
+  box-shadow: 0 4px 0 rgba(0, 0, 0, 0.35);
+}
+
+html[data-theme='night'] .difficulty-btn.ativo {
+  background: linear-gradient(160deg, #2b2233, #3a2a16);
+  box-shadow: 0 0 0 4px rgba(255, 122, 24, 0.2), 0 4px 0 rgba(0, 0, 0, 0.35);
+}
+
+html[data-theme='night'] .category-item {
+  background: linear-gradient(160deg, #17243b, #131d2f);
+  border-color: var(--border-soft);
+  box-shadow: 0 6px 0 rgba(0, 0, 0, 0.32), 0 12px 22px rgba(0, 0, 0, 0.4);
+}
+
+html[data-theme='night'] .category-item.selected {
+  background:
+    linear-gradient(160deg, rgba(23, 36, 59, 0.82), rgba(21, 31, 50, 0.82)),
+    linear-gradient(160deg, var(--cat-color), var(--cat-color));
+  box-shadow:
+    0 0 0 4px color-mix(in srgb, var(--cat-color) 24%, transparent),
+    0 8px 0 rgba(0, 0, 0, 0.32),
+    0 18px 30px rgba(0, 0, 0, 0.45);
+}
+
+html[data-theme='night'] .category-icon {
+  background: color-mix(in srgb, var(--cat-color) 22%, #101a2c);
+}
+
+html[data-theme='night'] .category-item.selected .category-foot {
+  color: color-mix(in srgb, var(--cat-color) 72%, #ffffff);
+}
+
+html[data-theme='night'] .category-item.locked .category-foot {
+  color: #ffc46b;
+}
+
+html[data-theme='night'] .category-footer {
+  border-top-color: var(--border-soft);
+  box-shadow: 0 -10px 22px rgba(0, 0, 0, 0.4);
+}
+
+/* ---------- Configuração de jogadores ---------- */
+
+html[data-theme='night'] .mode-btn {
+  border-color: var(--border-soft);
+  background:
+    repeating-linear-gradient(
+      to bottom,
+      transparent 0 31px,
+      rgba(120, 170, 255, 0.08) 31px 32px
+    ),
+    linear-gradient(165deg, #17243b, #101a2c);
+  box-shadow: 0 8px 0 rgba(0, 0, 0, 0.32), 0 16px 30px rgba(0, 0, 0, 0.42);
+}
+
+html[data-theme='night'] .mode-btn.ativo {
+  background:
+    repeating-linear-gradient(
+      to bottom,
+      transparent 0 31px,
+      rgba(255, 170, 90, 0.1) 31px 32px
+    ),
+    linear-gradient(165deg, #2b2233, #3a2a16);
+}
+
+html[data-theme='night'] .players-form {
+  background: var(--surface);
+  border-color: var(--border-soft);
+}
+
+html[data-theme='night'] .player-field {
+  background: var(--surface-2);
+  border-color: var(--border-strong);
+}
+
+html[data-theme='night'] .player-field:focus-within {
+  background: var(--surface-3);
+}
+
+html[data-theme='night'] .role-btn {
+  background: var(--surface);
+  border-color: var(--border-soft);
+  box-shadow: 0 4px 0 rgba(0, 0, 0, 0.32);
+}
+
+html[data-theme='night'] .role-btn.ativo {
+  background: linear-gradient(160deg, #2b2233, #3a2a16);
+  box-shadow: 0 0 0 4px rgba(255, 122, 24, 0.18), 0 4px 0 rgba(0, 0, 0, 0.32);
+}
+
+/* ---------- Definições ---------- */
+
+html[data-theme='night'] .settings-option {
+  background: var(--surface);
+  border-color: var(--border-soft);
+  box-shadow: 0 6px 0 rgba(0, 0, 0, 0.32), 0 14px 26px rgba(0, 0, 0, 0.4);
+}
+
+html[data-theme='night'] .settings-option:hover {
+  box-shadow: 0 9px 0 rgba(0, 0, 0, 0.32), 0 20px 32px rgba(0, 0, 0, 0.45);
+}
+
+html[data-theme='night'] .language-option {
+  background: var(--surface-2);
+  border-color: var(--border-soft);
+  color: var(--ink-soft);
+}
+
+html[data-theme='night'] .language-option.selected {
+  background: linear-gradient(180deg, #57a6f5, #1f6fc4);
+  border-color: transparent;
+  color: #ffffff;
+  box-shadow: 0 4px 0 rgba(0, 0, 0, 0.35);
+}
+
+html[data-theme='night'] .settings-icon {
+  color: #8ec5ff;
+}
+
+html[data-theme='night'] .settings-option:nth-child(2) .settings-icon {
+  color: #ffb066;
+}
+
+html[data-theme='night'] .settings-option:nth-child(3) .settings-icon {
+  color: #5eead4;
+}
+
+html[data-theme='night'] .settings-option:nth-child(4) .settings-icon {
+  color: #c4b5fd;
+}
+
+html[data-theme='night'] .settings-option:nth-child(4) .settings-icon {
+  background: rgba(192, 132, 252, 0.16);
+}
+
+html[data-theme='night'] .slider {
+  background: rgba(150, 185, 230, 0.22);
+  box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.35);
+}
+
+html[data-theme='night'] #volume-slider {
+  background: linear-gradient(
+    to right,
+    #21d3a0 0%,
+    #21d3a0 var(--value, 50%),
+    rgba(150, 185, 230, 0.2) var(--value, 50%),
+    rgba(150, 185, 230, 0.2) 100%
+  );
+}
+
+/* ---------- Ecrã de jogo ---------- */
+
+html[data-theme='night'] .round-pill,
+html[data-theme='night'] .timer-badge {
+  background: var(--surface);
+  border-color: var(--border-soft);
+  box-shadow: 0 5px 12px rgba(0, 0, 0, 0.4);
+}
+
+html[data-theme='night'] .answer-sheet {
+  background: var(--surface);
+  border-color: var(--border-soft);
+  box-shadow: 0 8px 0 rgba(0, 0, 0, 0.32), 0 20px 38px rgba(0, 0, 0, 0.45);
+}
+
+html[data-theme='night'] .answer-sheet::before {
+  background: rgba(255, 214, 102, 0.28);
+}
+
+html[data-theme='night'] .categories-header div {
+  color: #8ec5ff;
+}
+
+html[data-theme='night'] .categories-header div:nth-child(2n) {
+  color: #ffb066;
+}
+
+html[data-theme='night'] .categories-header div:nth-child(3n) {
+  color: #5eead4;
+}
+
+html[data-theme='night'] .category-inputs input {
+  background: var(--surface-input);
+  border-color: var(--border-soft);
+}
+
+html[data-theme='night'] .category-inputs input:focus {
+  background: var(--surface-2);
+}
+
+html[data-theme='night'] .category-inputs input:disabled {
+  background: rgba(150, 185, 230, 0.08);
+}
+
+html[data-theme='night'] .scoreboard {
+  background: rgba(21, 34, 58, 0.6);
+  border-color: var(--border-strong);
+}
+
+html[data-theme='night'] .player-score {
+  background: var(--surface);
+  border-color: var(--border-soft);
+  box-shadow: 0 4px 0 rgba(0, 0, 0, 0.3);
+}
+
+html[data-theme='night'] .player-score.current {
+  background: linear-gradient(160deg, #2b2233, #3a2a16);
+  box-shadow: 0 0 0 4px rgba(255, 122, 24, 0.18), 0 4px 0 rgba(0, 0, 0, 0.3);
+}
+
+html[data-theme='night'] .player-score.current span:first-child {
+  color: #ffb066;
+}
+
+html[data-theme='night'] .game-modal-card {
+  border-color: var(--border-soft);
+  background:
+    repeating-linear-gradient(
+      to bottom,
+      transparent 0 31px,
+      rgba(120, 170, 255, 0.07) 31px 32px
+    ),
+    linear-gradient(165deg, #17243b, #101a2c);
+  box-shadow: 0 14px 0 rgba(0, 0, 0, 0.35), 0 34px 60px rgba(0, 0, 0, 0.55);
+}
+
+html[data-theme='night'] .game-modal-row,
+html[data-theme='night'] .game-detail-row {
+  background: var(--surface-2);
+  border-color: var(--border-soft);
+}
+
+html[data-theme='night'] .game-detail-row.is-correct {
+  border-color: rgba(18, 184, 134, 0.45);
+  background: rgba(18, 184, 134, 0.12);
+}
+
+html[data-theme='night'] .game-detail-row.is-wrong {
+  border-color: rgba(230, 33, 61, 0.45);
+  background: rgba(230, 33, 61, 0.12);
+}
+
+html[data-theme='night'] .game-detail-badge {
+  background: rgba(150, 185, 230, 0.14);
+}
+
+html[data-theme='night'] .game-detail-player.is-correct strong {
+  color: #5eead4;
+}
+
+html[data-theme='night'] .game-details {
+  border-top-color: var(--border-strong);
+}
+
+/* ---------- Online e chat ---------- */
+
+html[data-theme='night'] .online-code {
+  background: linear-gradient(160deg, #0f2038, #0b1830);
+  border-color: rgba(96, 165, 250, 0.45);
+  color: #8ec5ff;
+}
+
+html[data-theme='night'] .online-player-item {
+  background: var(--surface-2);
+  border-color: var(--border-soft);
+  color: var(--ink);
+}
+
+html[data-theme='night'] .online-player-badge {
+  color: #ffc46b;
+}
+
+html[data-theme='night'] .online-player-badge.is-guest {
+  color: #8ec5ff;
+}
+
+html[data-theme='night'] .match-code {
+  background: rgba(14, 28, 50, 0.96);
+  border-color: rgba(96, 165, 250, 0.4);
+  color: #8ec5ff;
+}
+
+html[data-theme='night'] .chat-panel {
+  background: var(--surface);
+  border-color: var(--border-soft);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+}
+
+html[data-theme='night'] .chat-head {
+  border-bottom-color: var(--border-soft);
+}
+
+html[data-theme='night'] .chat-close {
+  background: rgba(150, 185, 230, 0.1);
+  color: var(--ink);
+}
+
+html[data-theme='night'] .chat-tab {
+  background: rgba(150, 185, 230, 0.08);
+  color: var(--ink-faint);
+}
+
+html[data-theme='night'] .chat-tab.is-active {
+  background: rgba(47, 127, 224, 0.28);
+  color: #9fd0ff;
+}
+
+html[data-theme='night'] .chat-message {
+  background: rgba(150, 185, 230, 0.1);
+  color: var(--ink);
+}
+
+html[data-theme='night'] .chat-voice-peer,
+html[data-theme='night'] .chat-voice-empty {
+  background: rgba(150, 185, 230, 0.08);
+}
+
+html[data-theme='night'] .chat-notification {
+  background: var(--surface);
+  border-color: var(--border-soft);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.5);
+}
+
+html[data-theme='night'] .chat-notification-icon {
+  background: rgba(47, 127, 224, 0.24);
+  color: #8ec5ff;
+}
+
+html[data-theme='night'] .chat-notification.is-voice .chat-notification-icon {
+  background: rgba(31, 157, 100, 0.24);
+  color: #5eead4;
+}
+
+html[data-theme='night'] .chat-notification-close {
+  background: rgba(150, 185, 230, 0.1);
+}
+
+html[data-theme='night'] .vote-row {
+  background: var(--surface-2);
+}
+
+html[data-theme='night'] .vote-category-title {
+  border-bottom-color: var(--border-soft);
+}
+
+html[data-theme='night'] .vote-btn {
+  background: rgba(150, 185, 230, 0.1);
+}
+
+html[data-theme='night'] .vote-timer {
+  color: #ffc46b;
+}
+
+html[data-theme='night'] .vote-btn.is-yes.is-selected {
+  color: #5eead4;
+}
+
+html[data-theme='night'] .vote-btn.is-no.is-selected {
+  color: #ff9aa6;
+}
+
+/* ---------- Login ---------- */
+
+html[data-theme='night'] .login-card {
+  border-color: var(--border-soft);
+  background:
+    repeating-linear-gradient(
+      to bottom,
+      transparent 0 31px,
+      rgba(120, 170, 255, 0.07) 31px 32px
+    ),
+    linear-gradient(165deg, #17243b, #101a2c);
+  box-shadow: 0 10px 0 rgba(0, 0, 0, 0.32), 0 26px 50px rgba(0, 0, 0, 0.5);
+}
+
+html[data-theme='night'] .logged-user {
+  background: linear-gradient(160deg, #0f2c25, #0b211c);
+  border-color: rgba(18, 184, 134, 0.32);
+}
+
+html[data-theme='night'] .logged-provider {
+  color: #5eead4;
+}
+
+html[data-theme='night'] .auth-tabs {
+  background: rgba(150, 185, 230, 0.08);
+  border-color: var(--border-soft);
+}
+
+html[data-theme='night'] .auth-tab.ativo {
+  background: var(--surface-2);
+  color: var(--ink);
+  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.35);
+}
+
+html[data-theme='night'] .auth-form .input {
+  background: var(--surface-input);
+}
+
+html[data-theme='night'] .provider-btn {
+  background: var(--surface);
+  border-color: var(--border-soft);
+  color: var(--ink);
+  box-shadow: 0 5px 0 rgba(0, 0, 0, 0.32);
+}
+
+html[data-theme='night'] .provider-btn:hover:not(:disabled) {
+  box-shadow: 0 8px 0 rgba(0, 0, 0, 0.32);
+}
+
+html[data-theme='night'] .provider-icon {
+  background: var(--surface-2);
+}
+
+html[data-theme='night'] .login-divider::before,
+html[data-theme='night'] .login-divider::after {
+  background: var(--border-soft);
+}
+
+html[data-theme='night'] .login-note.is-success {
+  color: #5eead4;
+}
+
+/* ---------- Vencedor ---------- */
+
+html[data-theme='night'] .winner-card {
+  border-color: var(--border-soft);
+  background:
+    repeating-linear-gradient(
+      to bottom,
+      transparent 0 31px,
+      rgba(120, 170, 255, 0.07) 31px 32px
+    ),
+    linear-gradient(165deg, #17243b, #101a2c);
+  box-shadow: 0 12px 0 rgba(0, 0, 0, 0.32), 0 30px 60px rgba(0, 0, 0, 0.55);
+}
+
+html[data-theme='night'] .winner-card::before,
+html[data-theme='night'] .winner-card::after {
+  background: rgba(255, 214, 102, 0.28);
+}
+
+html[data-theme='night'] .final-score-item {
+  background: var(--surface);
+  border-color: var(--border-soft);
+  box-shadow: 0 4px 0 rgba(0, 0, 0, 0.3);
+}
+
+html[data-theme='night'] .final-score-item.is-winner {
+  background: linear-gradient(160deg, #2b2410, #3a2f0e);
+  box-shadow: 0 0 0 4px rgba(255, 204, 51, 0.18), 0 4px 0 rgba(0, 0, 0, 0.3);
+}
+
+html[data-theme='night'] .final-rank {
+  background: rgba(150, 185, 230, 0.1);
+}
+
+/* ---------- Splash ---------- */
+
+html[data-theme='night'] .splash-loader {
+  border-color: var(--border-strong);
+  background:
+    repeating-linear-gradient(
+      -45deg,
+      rgba(150, 185, 230, 0.08) 0 8px,
+      transparent 8px 16px
+    ),
+    rgba(21, 34, 58, 0.7);
+  box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.35);
+}
+
+html[data-theme='night'] .splash-skip {
+  background: var(--surface);
+  border-color: var(--border-soft);
+  color: var(--ink);
+}
+
+html[data-theme='night'] .splash-skip:hover {
+  background: var(--surface-2);
+}
+
+/* ---------- Responsividade ---------- */
+
+@media (max-width: 720px) {
+  .theme-toggle {
+    top: 64px;
+    right: 12px;
+    width: 44px;
+    height: 44px;
+  }
+
+  html[data-theme='night'] .notebook-page {
+    background-image:
+      radial-gradient(rgba(150, 185, 230, 0.05) 1px, transparent 1.6px),
+      radial-gradient(rgba(150, 185, 230, 0.032) 1px, transparent 1.6px),
+      repeating-linear-gradient(
+        to bottom,
+        transparent 0 31px,
+        var(--ruled) 31px 32px
+      );
+    background-size: 24px 24px, 36px 36px, 100% 32px;
+  }
+
+  html[data-theme='night'] .notebook-page::before {
+    background:
+      radial-gradient(
+          circle at 18px 20px,
+          #05090f 0 5px,
+          #3a4f6b 5.5px 7px,
+          transparent 7.5px
+        )
+        0 0 / 34px 58px repeat-y,
+      linear-gradient(to right, rgba(0, 0, 0, 0.42), transparent 78%);
+  }
+
+  html[data-theme='night'] .game-hud {
+    background: rgba(14, 22, 38, 0.95);
+    border-color: var(--border-soft);
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.4);
+  }
+
+  html[data-theme='night'] .game-actions {
+    background: linear-gradient(to top, var(--paper) 72%, rgba(14, 22, 38, 0));
+    border-top-color: var(--border-soft);
+  }
+}
+
+@media (max-width: 400px) {
+  html[data-theme='night'] .notebook-page::before {
+    background:
+      radial-gradient(
+          circle at 11px 18px,
+          #05090f 0 4px,
+          #3a4f6b 4.5px 6px,
+          transparent 6.5px
+        )
+        0 0 / 22px 52px repeat-y,
+      linear-gradient(to right, rgba(0, 0, 0, 0.42), transparent 78%);
+  }
+}
+
+@media (min-width: 1600px) {
+  .theme-toggle {
+    top: 86px;
+    right: 18px;
+    width: 56px;
+    height: 56px;
+  }
+}

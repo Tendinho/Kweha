@@ -5,7 +5,7 @@
 
 'use strict';
 
-const CACHE_NAME = 'kweha-v3';
+const CACHE_NAME = 'kweha-v4';
 const CORE_ASSETS = [
   '/',
   '/login',
@@ -17,9 +17,11 @@ const CORE_ASSETS = [
   '/winner',
   '/manifest.webmanifest',
   '/css/main.css',
+  '/css/theme.css',
   '/css/menu-principal.css',
   '/js/storage.js',
   '/js/i18n.js',
+  '/js/theme.js',
   '/js/install.js',
   '/assets/icons/favicon.ico',
   '/assets/icons/favicon-16x16.png',
