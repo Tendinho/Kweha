@@ -5,7 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#0b1024" />
   <link rel="icon" type="image/svg+xml" href="/assets/icons/app-icon.svg" />
-  <link rel="apple-touch-icon" href="/assets/icons/app-icon.svg" />
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="apple-touch-icon" href="/assets/icons/apple-touch-icon.png" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Kweha" />
   <title data-i18n="menu.pageTitle">Kweha — Menu principal</title>
   <link rel="stylesheet" href="/css/main.css" />
   <link rel="stylesheet" href="/css/menu-principal.css" />
@@ -67,6 +71,13 @@
       </section>
 
       <section class="action-buttons">
+        <button id="install-app-btn" class="action-btn install-btn" type="button" data-install-app>
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <use href="/assets/icons/sprite.svg#i-download"></use>
+          </svg>
+          <span data-install-label data-i18n="install.button">Instalar app</span>
+        </button>
+
         <button id="settings-btn" class="action-btn options-btn" type="button">
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <use href="/assets/icons/sprite.svg#i-settings"></use>
@@ -87,6 +98,7 @@
 
   <script src="/js/storage.js?v=20261126b"></script>
   <script src="/js/i18n.js?v=20261126b"></script>
+  <script src="/js/install.js?v=20261202a"></script>
   <script src="/js/audio.js?v=20261126b"></script>
   <script src="/js/auth.js?v=20261126b"></script>
   <script src="/js/menu-principal.js?v=20261126b"></script>

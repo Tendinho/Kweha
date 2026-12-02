@@ -48,6 +48,21 @@ ligados. Para terminar, fecha a janela ou executa `parar-publicar.bat`.
 Este modo usa o Cloudflare Quick Tunnel, é gratuito e não precisa de conta. Para um
 endereço fixo e sempre online, usa a VPS descrita em [DEPLOY.md](DEPLOY.md).
 
+## Instalar como aplicação
+
+O Kweha é uma PWA: depois de aberto no navegador, podes instalá-lo para ficar com um
+atalho próprio (sem escrever o endereço de cada vez).
+
+- No menu principal (ou no ecrã de login) carrega em **Instalar app**.
+- No Chrome/Edge no computador, também podes usar o ícone de instalação na barra de
+  endereço ou o menu **⋮ > Instalar aplicação**.
+- No Android, usa o menu **⋮ > Instalar aplicação**.
+- No iPhone/iPad (Safari), toca em **Partilhar > Adicionar ao ecrã principal**.
+
+A aplicação instalada abre numa janela própria e o service worker guarda os ecrãs
+principais para funcionar mesmo sem Internet. O modo multiplayer continua a precisar
+de ligação à rede.
+
 ## Modos de jogo
 
 ### Offline / Com PC
@@ -156,6 +171,8 @@ Se precisares de contas e estatísticas, publica com o servidor Node.js.
 ├── css/                  # estilos
 ├── js/                   # lógica do cliente
 ├── assets/               # imagens, sons, vídeo, ícones e PeerJS local
+├── manifest.webmanifest  # identidade da aplicação instalável (PWA)
+├── sw.js                 # service worker para instalação e modo offline
 ├── data/                 # base de dados SQLite (gerada em runtime)
 ├── deploy/               # systemd, Caddyfile e guia de VPS
 ├── server/server.js      # servidor HTTP, API de autenticação e ficheiros estáticos

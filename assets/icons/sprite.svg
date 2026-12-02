@@ -112,6 +112,12 @@
     <circle cx="14.5" cy="6.5" r="1.2" fill="currentColor" stroke="none"/>
     <circle cx="17" cy="10" r="1.2" fill="currentColor" stroke="none"/>
   </symbol>
+  <symbol id="i-download" viewBox="0 0 24 24">
+    <path d="M4 12a8 8 0 1 1 16 0 8 8 0 0 1-16 0Z" fill="currentColor" opacity=".14" stroke="none"/>
+    <path d="M12 4v11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="m7 10 5 5 5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M5 20h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+  </symbol>
   <symbol id="i-box" viewBox="0 0 24 24">
     <path d="m12 3 8 4.5v9L12 21l-8-4.5v-9L12 3Z" fill="currentColor" opacity=".14" stroke="none"/>
     <path d="m12 3 8 4.5v9L12 21l-8-4.5v-9L12 3Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>

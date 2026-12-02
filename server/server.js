@@ -119,6 +119,7 @@ const MIME_TYPES = {
   '.js': 'text/javascript; charset=utf-8',
   '.mjs': 'text/javascript; charset=utf-8',
   '.json': 'application/json; charset=utf-8',
+  '.webmanifest': 'application/manifest+json; charset=utf-8',
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
   '.jpg': 'image/jpeg',
@@ -938,7 +939,7 @@ async function serveStatic(req, res, pathname) {
   }
 
   const extension = path.extname(filePath).toLowerCase();
-  const cacheControl = ['.html', '.js', '.mjs', '.css'].includes(extension)
+  const cacheControl = ['.html', '.js', '.mjs', '.css', '.webmanifest'].includes(extension)
     ? 'no-cache'
     : 'public, max-age=3600';
   const headers = {
