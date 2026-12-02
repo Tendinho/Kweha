@@ -122,7 +122,7 @@ O ficheiro `render.yaml` já configura tudo (Node 24, `HOST=0.0.0.0`,
 2. Em <https://dashboard.render.com> escolhe **New > Blueprint**, liga a conta GitHub
    e seleciona o repositório `Kweha`.
 3. Confirma o serviço `kweha` e espera pelo primeiro deploy.
-4. Abre o URL `https://kweha-....onrender.com` e partilha-o com os outros jogadores.
+4. Abre o URL `https://kwehaao.onrender.com` (ou o URL indicado pelo Render) e partilha-o com os outros jogadores.
 
 Limitações do plano gratuito:
 
