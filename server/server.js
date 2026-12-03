@@ -46,7 +46,7 @@ const config = {
 // (Render, Cloudflare, Caddy, etc.) e não depende de WebRTC/TURN, pelo que a
 // entrada nas salas deixa de falhar em redes restritivas.
 const RELAY_PATH = '/ws/relay';
-const RELAY_MAX_GUESTS = 3;
+const RELAY_MAX_GUESTS = 9;
 const RELAY_MAX_MESSAGE_BYTES = 64 * 1024;
 const RELAY_HEARTBEAT_MS = 30000;
 const RELAY_RECONNECT_GRACE_MS = 180000;

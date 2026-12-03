@@ -894,3 +894,129 @@
     max-height: calc(100dvh - 110px);
   }
 }
+
+/* ---------- Campeonato (liga / eliminatória) ---------- */
+
+.online-tournament {
+  display: grid;
+  gap: 8px;
+  margin-top: 4px;
+  padding: 12px 14px;
+  border: 2px solid rgba(47, 127, 224, 0.16);
+  border-radius: 14px;
+  background: rgba(242, 248, 255, 0.72);
+}
+
+.tournament-mode-group {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.tournament-mode-btn {
+  padding: 9px 8px;
+  border: 2px solid rgba(16, 42, 67, 0.12);
+  border-radius: 10px;
+  background: #fff;
+  color: var(--navy);
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 900;
+  cursor: pointer;
+  transition: transform 0.15s ease, background 0.15s ease, border-color 0.15s ease;
+}
+
+.tournament-mode-btn:hover {
+  transform: translateY(-1px);
+  border-color: rgba(47, 127, 224, 0.38);
+}
+
+.tournament-mode-btn.ativo {
+  border-color: rgba(47, 127, 224, 0.72);
+  background: linear-gradient(160deg, #2f7fe0, #1f5fae);
+  color: #fff;
+  box-shadow: 0 6px 14px rgba(31, 95, 174, 0.26);
+}
+
+.tournament-help {
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: 0.76rem;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.online-mode-indicator {
+  margin: 2px 0 0;
+  color: var(--ink-soft);
+  font-size: 0.78rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+
+.player-score.is-active {
+  border-color: rgba(47, 127, 224, 0.54);
+  background: rgba(226, 240, 255, 0.9);
+}
+
+.player-score.is-idle {
+  opacity: 0.58;
+}
+
+.tournament-summary {
+  display: grid;
+  gap: 6px;
+  margin-top: 6px;
+  padding: 12px 14px;
+  border: 2px solid rgba(47, 127, 224, 0.14);
+  border-radius: 14px;
+  background: rgba(242, 248, 255, 0.8);
+}
+
+.tournament-summary-title {
+  margin: 0;
+  color: var(--ink-faint);
+  font-size: 0.68rem;
+  font-weight: 900;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.tournament-result-line {
+  margin: 0;
+  color: var(--navy);
+  font-size: 0.92rem;
+  font-weight: 900;
+}
+
+.tournament-standings-list {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tournament-standings-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 5px 0;
+  border-bottom: 1px dashed rgba(16, 42, 67, 0.1);
+  color: var(--navy);
+  font-size: 0.8rem;
+  font-weight: 800;
+}
+
+.tournament-standings-list li:last-child {
+  border-bottom: 0;
+}
+
+.tournament-standings-list li.is-me {
+  color: #174d8c;
+}
+
+.tournament-standings-list li.is-champion {
+  color: #b35209;
+}

@@ -1,5 +1,5 @@
 /* ============================================================
-   Kweha — Modo online com PeerJS (host + até 3 convidados)
+   Kweha — Modo online com PeerJS (host + até 9 convidados)
    ============================================================ */
 
 document.addEventListener('DOMContentLoaded', function () {
@@ -12,7 +12,7 @@ document.addEventListener('DOMContentLoaded', function () {
   const VOTE_TIME = 30;
   const ROUND_OPTIONS = [3, 5, 10, 15];
   let maxRounds = readMaxRounds();
-  const MAX_PLAYERS = 4;
+  const MAX_PLAYERS = 10;
   const LETTERS = 'ABCDEFGHIJLMNOPQRSTUVXZ';
   const ALLOWED_CATEGORIES = [
     'name',
@@ -107,6 +107,10 @@ document.addEventListener('DOMContentLoaded', function () {
   const onlineLobby = document.getElementById('online-lobby');
   const onlinePlayerList = document.getElementById('online-player-list');
   const onlinePlayersLabel = document.getElementById('online-players-label');
+  const onlineTournament = document.getElementById('online-tournament');
+  const tournamentModeGroup = document.getElementById('tournament-mode-group');
+  const tournamentHelp = document.getElementById('tournament-help');
+  const onlineModeIndicator = document.getElementById('online-mode-indicator');
   const startOnlineBtn = document.getElementById('start-online-btn');
   const matchCodeEl = document.getElementById('match-code');
   const matchCodeValue = document.getElementById('match-code-value');
@@ -148,6 +152,8 @@ document.addEventListener('DOMContentLoaded', function () {
   let gameOver = false;
   let gameRecorded = false;
   let lobbyStarted = false;
+  let tournamentMode = normalizeTournamentMode(localStorage.getItem('onlineTournamentMode') || 'casual');
+  let tournament = null;
   let round = 0;
   let letter = '';
   let usedLetters = [];
@@ -280,6 +286,645 @@ document.addEventListener('DOMContentLoaded', function () {
     const number = Number(value);
     if (ROUND_OPTIONS.includes(number)) return number;
     return ROUND_OPTIONS.includes(Number(fallback)) ? Number(fallback) : 10;
+  }
+
+  function normalizeTournamentMode(value) {
+    return value === 'league' || value === 'knockout' ? value : 'casual';
+  }
+
+  function tournamentModeLabel(mode) {
+    if (mode === 'league') return tr('online.modeLeague');
+    if (mode === 'knockout') return tr('online.modeKnockout');
+    return tr('online.modeCasual');
+  }
+
+  function tournamentModeHelp(mode) {
+    if (mode === 'league') return tr('online.modeLeagueHelp');
+    if (mode === 'knockout') return tr('online.modeKnockoutHelp');
+    return tr('online.modeCasualHelp');
+  }
+
+  function setTournamentMode(mode, silent) {
+    tournamentMode = normalizeTournamentMode(mode);
+    try {
+      localStorage.setItem('onlineTournamentMode', tournamentMode);
+    } catch (error) {
+      /* armazenamento indisponível */
+    }
+    updateTournamentModeUI();
+    if (isHost && !silent && !lobbyStarted) broadcastLobby();
+  }
+
+  function updateTournamentModeUI() {
+    if (tournamentModeGroup) {
+      tournamentModeGroup.querySelectorAll('[data-tournament-mode]').forEach(function (button) {
+        const active = button.getAttribute('data-tournament-mode') === tournamentMode;
+        button.classList.toggle('ativo', active);
+        button.setAttribute('aria-pressed', String(active));
+      });
+    }
+
+    if (tournamentHelp) {
+      tournamentHelp.textContent = tournamentModeHelp(tournamentMode);
+    }
+
+    if (onlineTournament) {
+      onlineTournament.classList.toggle('hidden', !isHost);
+    }
+
+    if (onlineModeIndicator) {
+      onlineModeIndicator.classList.toggle('hidden', isHost);
+      onlineModeIndicator.textContent = tr('online.modeSelected', {
+        mode: tournamentModeLabel(tournamentMode)
+      });
+    }
+  }
+
+  function playerNameById(id) {
+    const player = players.find(function (item) {
+      return item.id === id;
+    });
+    return player ? player.name : tr('common.player');
+  }
+
+  function isMatchParticipant(id) {
+    return Boolean(
+      tournament &&
+      tournament.current &&
+      (tournament.current.p1 === id || tournament.current.p2 === id)
+    );
+  }
+
+  function isTournamentActivePlayer() {
+    return !tournament || !tournament.current || isMatchParticipant(myId);
+  }
+
+  function stageKeyForCount(count) {
+    if (count >= 9) return 'online.stageRoundOf16';
+    if (count >= 5) return 'online.stageQuarterfinal';
+    if (count >= 3) return 'online.stageSemifinal';
+    return 'online.stageFinal';
+  }
+
+  function buildLeagueQueue(ids) {
+    const queue = [];
+
+    for (let i = 0; i < ids.length; i += 1) {
+      for (let j = i + 1; j < ids.length; j += 1) {
+        queue.push({ p1: ids[i], p2: ids[j], stage: 'online.stageLeague' });
+      }
+    }
+
+    return queue;
+  }
+
+  function buildKnockoutStage(state) {
+    const remaining = Array.isArray(state.knockoutRemaining) ? state.knockoutRemaining : [];
+    state.knockoutNext = [];
+    state.queue = [];
+
+    if (remaining.length <= 1) {
+      state.champion = remaining[0] || null;
+      state.finished = true;
+      return;
+    }
+
+    const stage = stageKeyForCount(remaining.length);
+    state.knockoutStage = stage;
+
+    for (let index = 0; index < remaining.length; index += 2) {
+      if (index + 1 < remaining.length) {
+        state.queue.push({ p1: remaining[index], p2: remaining[index + 1], stage: stage });
+      } else {
+        state.knockoutNext.push(remaining[index]);
+      }
+    }
+  }
+
+  function advanceKnockout(state) {
+    state.knockoutRemaining = Array.isArray(state.knockoutNext) ? state.knockoutNext.slice() : [];
+    state.knockoutNext = [];
+
+    if (state.knockoutRemaining.length <= 1) {
+      state.champion = state.knockoutRemaining[0] || null;
+      state.finished = true;
+      state.queue = [];
+      return;
+    }
+
+    buildKnockoutStage(state);
+  }
+
+  function createTournament(mode, participantIds) {
+    const ids = participantIds.slice();
+    const standings = {};
+
+    ids.forEach(function (id) {
+      standings[id] = {
+        id: id,
+        name: playerNameById(id),
+        points: 0,
+        wins: 0,
+        losses: 0,
+        played: 0,
+        wordScore: 0
+      };
+    });
+
+    const state = {
+      mode: mode,
+      participants: ids.slice(),
+      standings: standings,
+      queue: [],
+      current: null,
+      champion: null,
+      finished: false,
+      matchNumber: 0,
+      eliminated: [],
+      knockoutRemaining: [],
+      knockoutNext: [],
+      knockoutStage: '',
+      leagueTiebreakDone: false,
+      lastResult: null
+    };
+
+    if (mode === 'league') {
+      state.queue = buildLeagueQueue(ids);
+    } else {
+      state.knockoutRemaining = ids.slice();
+      buildKnockoutStage(state);
+    }
+
+    return state;
+  }
+
+  function tournamentStandings() {
+    if (!tournament || !tournament.standings) return [];
+
+    const source = tournament.standings;
+    const items = Array.isArray(source)
+      ? source
+      : Object.keys(source).map(function (id) {
+          return Object.assign({ id: id }, source[id]);
+        });
+
+    return items.map(function (item) {
+      const id = String(item.id || '');
+      const fallbackName = item.name || tr('common.player');
+      const liveName = playerNameById(id);
+      return {
+        id: id,
+        name: liveName === tr('common.player') ? fallbackName : liveName,
+        points: Number(item.points) || 0,
+        wins: Number(item.wins) || 0,
+        losses: Number(item.losses) || 0,
+        played: Number(item.played) || 0,
+        wordScore: Number(item.wordScore) || 0
+      };
+    }).sort(function (a, b) {
+      return b.points - a.points || b.wordScore - a.wordScore || a.name.localeCompare(b.name);
+    });
+  }
+
+  function tournamentGuestInfo() {
+    if (!tournament) return null;
+
+    return {
+      mode: tournament.mode,
+      current: tournament.current ? {
+        p1: tournament.current.p1,
+        p2: tournament.current.p2,
+        stage: tournament.current.stage,
+        tie: Boolean(tournament.current.tie),
+        matchNumber: tournament.current.matchNumber
+      } : null,
+      standings: tournamentStandings(),
+      champion: tournament.champion,
+      finished: Boolean(tournament.finished),
+      matchNumber: tournament.matchNumber
+    };
+  }
+
+  function applyTournamentInfo(info) {
+    if (!info || typeof info !== 'object') {
+      tournament = null;
+      return;
+    }
+
+    tournamentMode = normalizeTournamentMode(info.mode);
+    const standings = {};
+
+    if (Array.isArray(info.standings)) {
+      info.standings.forEach(function (item) {
+        if (item && item.id) {
+          standings[item.id] = Object.assign({}, item, { id: item.id });
+        }
+      });
+    } else if (info.standings && typeof info.standings === 'object') {
+      Object.keys(info.standings).forEach(function (id) {
+        standings[id] = Object.assign({ id: id }, info.standings[id]);
+      });
+    }
+
+    tournament = {
+      mode: tournamentMode,
+      current: info.current && typeof info.current === 'object' ? {
+        p1: String(info.current.p1 || ''),
+        p2: String(info.current.p2 || ''),
+        stage: String(info.current.stage || ''),
+        tie: Boolean(info.current.tie),
+        matchNumber: Number(info.current.matchNumber) || 0
+      } : null,
+      standings: standings,
+      champion: info.champion || null,
+      finished: Boolean(info.finished),
+      matchNumber: Number(info.matchNumber) || 0
+    };
+
+    updateScoreboard();
+    updateRoundPill();
+    updateRoundHint();
+  }
+
+  function applyTournamentState(state) {
+    if (!state || typeof state !== 'object' || !state.standings) return false;
+    tournament = JSON.parse(JSON.stringify(state));
+    tournamentMode = normalizeTournamentMode(tournament.mode);
+    updateScoreboard();
+    updateRoundPill();
+    updateRoundHint();
+    return true;
+  }
+
+  function startTournament() {
+    if (!isHost) return;
+
+    const ids = players.map(function (player) {
+      return player.id;
+    });
+
+    if (ids.length < 2) return;
+
+    tournament = createTournament(tournamentMode, ids);
+    tournamentMode = tournament.mode;
+    players.forEach(function (player) {
+      player.score = 0;
+    });
+
+    updateScoreboard();
+    hideOverlay();
+    if (liveProgress) liveProgress.classList.remove('hidden');
+    broadcastLobby();
+    saveHostSnapshot();
+    startTournamentMatch();
+  }
+
+  function startTournamentMatch() {
+    if (!isHost || !tournament || tournament.finished || gameOver) return;
+
+    if (!tournament.queue.length) {
+      if (tournament.mode === 'knockout') {
+        advanceKnockout(tournament);
+        if (tournament.finished) return;
+      } else {
+        finalizeLeagueTournament();
+        return;
+      }
+    }
+
+    if (!tournament.queue.length) return;
+
+    const match = tournament.queue.shift();
+    tournament.matchNumber += 1;
+    tournament.current = {
+      p1: match.p1,
+      p2: match.p2,
+      stage: match.stage || (tournament.mode === 'league' ? 'online.stageLeague' : tournament.knockoutStage),
+      tie: Boolean(match.tie),
+      matchNumber: tournament.matchNumber
+    };
+
+    players.forEach(function (player) {
+      player.score = 0;
+    });
+
+    round = tournament.matchNumber;
+    letter = pickLetter();
+    hideOverlay();
+    if (liveProgress) liveProgress.classList.remove('hidden');
+    prepareRound(round, letter, ROUND_TIME);
+    sendAll({
+      type: 'roundStart',
+      round: round,
+      letter: letter,
+      categories: categories,
+      maxRounds: Math.max(round, 1),
+      timeLeft: ROUND_TIME,
+      players: publicPlayers(),
+      tournament: tournamentGuestInfo(),
+      tournamentState: JSON.parse(JSON.stringify(tournament))
+    });
+    saveHostSnapshot();
+  }
+
+  function finalizeLeagueTournament() {
+    if (!tournament || tournament.mode !== 'league' || tournament.queue.length) return;
+
+    const standings = tournamentStandings();
+    const top = standings[0];
+
+    if (!top) {
+      tournament.finished = true;
+      tournament.champion = null;
+      return;
+    }
+
+    const tied = standings.filter(function (item) {
+      return item.points === top.points;
+    });
+
+    if (tied.length > 1 && !tournament.leagueTiebreakDone) {
+      tournament.leagueTiebreakDone = true;
+      tournament.queue.push({
+        p1: tied[0].id,
+        p2: tied[1].id,
+        stage: 'online.stageTiebreak',
+        tie: false
+      });
+      return;
+    }
+
+    tournament.champion = top.id;
+    tournament.finished = true;
+  }
+
+  function completeTournamentMatch(winnerId, loserId, options) {
+    if (!tournament) return;
+
+    const winner = tournament.standings[winnerId];
+    const loser = tournament.standings[loserId];
+
+    if (winner) {
+      winner.points += 3;
+      winner.wins += 1;
+      winner.played += 1;
+    }
+
+    if (loser) {
+      loser.losses += 1;
+      loser.played += 1;
+    }
+
+    tournament.lastResult = {
+      winnerId: winnerId,
+      loserId: loserId,
+      walkover: Boolean(options && options.walkover)
+    };
+
+    if (tournament.mode === 'knockout') {
+      if (Array.isArray(tournament.knockoutNext)) {
+        tournament.knockoutNext.push(winnerId);
+      }
+      tournament.eliminated.push({
+        id: loserId,
+        stage: tournament.current ? tournament.current.stage : ''
+      });
+
+      if (!tournament.queue.length) {
+        advanceKnockout(tournament);
+      }
+      return;
+    }
+
+    finalizeLeagueTournament();
+  }
+
+  function finishTournamentRound() {
+    if (!isHost || !tournament || !tournament.current) return;
+
+    roundActive = false;
+    votingActive = false;
+    stopTypingSound();
+    clearInterval(timerInterval);
+    clearTimeout(finishTimer);
+
+    const match = tournament.current;
+    const participantIds = [match.p1, match.p2];
+
+    if (isMatchParticipant(myId)) {
+      captureMyAnswers();
+    }
+
+    participantIds.forEach(function (id) {
+      if (submitted.has(id)) return;
+      answersByPlayer[id] = sanitizeAnswers(answersByPlayer[id] || {});
+      penalties[id] = clampPenalty(penalties[id]);
+      submitted.add(id);
+    });
+
+    const validMap = {};
+    participantIds.forEach(function (id) {
+      validMap[id] = validateAnswers(answersByPlayer[id] || {});
+    });
+
+    const payloadPlayers = calculateRoundScores(validMap);
+    const p1 = players.find(function (player) { return player.id === match.p1; });
+    const p2 = players.find(function (player) { return player.id === match.p2; });
+    const score1 = p1 ? Number(p1.score) || 0 : 0;
+    const score2 = p2 ? Number(p2.score) || 0 : 0;
+
+    if (tournament.standings[match.p1]) {
+      tournament.standings[match.p1].wordScore += score1;
+    }
+    if (tournament.standings[match.p2]) {
+      tournament.standings[match.p2].wordScore += score2;
+    }
+
+    let extra;
+
+    if (score1 === score2) {
+      tournament.queue.unshift({
+        p1: match.p1,
+        p2: match.p2,
+        stage: match.stage,
+        tie: true
+      });
+      extra = { tie: true, winnerId: null, loserId: null, final: false };
+    } else {
+      const winnerId = score1 > score2 ? match.p1 : match.p2;
+      const loserId = score1 > score2 ? match.p2 : match.p1;
+      completeTournamentMatch(winnerId, loserId);
+      extra = {
+        tie: false,
+        winnerId: winnerId,
+        loserId: loserId,
+        final: Boolean(tournament.finished)
+      };
+    }
+
+    const payload = buildTournamentRoundPayload(payloadPlayers, extra);
+    lastRoundPayload = payload;
+    updateRoundHint();
+    sendAll(payload);
+    markAnswersFromResult(payload);
+    showRoundModal(payload);
+    saveHostSnapshot();
+  }
+
+  function forfeitTournamentMatch(loserId) {
+    if (!isHost || !roundActive || !tournament || !tournament.current) return false;
+
+    const match = tournament.current;
+
+    if (match.p1 !== loserId && match.p2 !== loserId) return false;
+
+    const winnerId = match.p1 === loserId ? match.p2 : match.p1;
+
+    roundActive = false;
+    votingActive = false;
+    stopTypingSound();
+    clearInterval(timerInterval);
+    clearTimeout(finishTimer);
+
+    const validMap = {};
+    [match.p1, match.p2].forEach(function (id) {
+      validMap[id] = validateAnswers(answersByPlayer[id] || {});
+    });
+
+    const payloadPlayers = calculateRoundScores(validMap);
+    completeTournamentMatch(winnerId, loserId, { walkover: true });
+
+    const payload = buildTournamentRoundPayload(payloadPlayers, {
+      tie: false,
+      winnerId: winnerId,
+      loserId: loserId,
+      walkover: true,
+      final: Boolean(tournament.finished)
+    });
+    payload.tournament.winnerName = playerNameById(winnerId);
+    payload.tournament.loserName = playerNameById(loserId);
+
+    lastRoundPayload = payload;
+    updateRoundHint();
+    sendAll(payload);
+    markAnswersFromResult(payload);
+    showRoundModal(payload);
+    saveHostSnapshot();
+    return true;
+  }
+
+  function buildTournamentRoundPayload(payloadPlayers, extra) {
+    const visiblePlayers = payloadPlayers.filter(function (player) {
+      return isMatchParticipant(player.id);
+    });
+
+    return {
+      type: 'roundEnd',
+      round: round,
+      letter: letter,
+      players: visiblePlayers,
+      final: Boolean(extra.final),
+      tournamentState: JSON.parse(JSON.stringify(tournament)),
+      tournament: Object.assign({}, tournamentGuestInfo(), {
+        final: Boolean(extra.final),
+        tie: Boolean(extra.tie),
+        winnerId: extra.winnerId || null,
+        loserId: extra.loserId || null,
+        walkover: Boolean(extra.walkover)
+      })
+    };
+  }
+
+  function buildTournamentResults() {
+    if (!tournament) return buildResults();
+
+    const standings = tournamentStandings();
+    const champion = tournament.champion
+      ? standings.find(function (item) { return item.id === tournament.champion; })
+      : null;
+
+    const ordered = champion
+      ? [champion].concat(standings.filter(function (item) {
+          return item.id !== tournament.champion;
+        }))
+      : standings;
+
+    return ordered.map(function (item) {
+      return { name: item.name, score: item.points, wins: item.wins };
+    });
+  }
+
+  function handleTournamentContinue(payload) {
+    closeRoundModal();
+
+    if (!isHost) return;
+
+    readyPlayers.add(myId);
+
+    if (payload && payload.tournament && payload.tournament.final) {
+      broadcastGameOver(buildTournamentResults());
+      return;
+    }
+
+    startTournamentMatch();
+  }
+
+  function buildTournamentSummary(info) {
+    const wrap = document.createElement('div');
+    wrap.className = 'tournament-summary';
+
+    const heading = document.createElement('p');
+    heading.className = 'tournament-summary-title';
+    heading.textContent = tr('online.tournamentStandings');
+    wrap.appendChild(heading);
+
+    const result = document.createElement('p');
+    result.className = 'tournament-result-line';
+
+    if (info.tie) {
+      result.textContent = tr('online.tournamentTieSubtitle');
+    } else if (info.walkover) {
+      result.textContent = tr('online.tournamentWalkoverSubtitle', {
+        name: info.loserName || playerNameById(info.loserId),
+        winner: info.winnerName || playerNameById(info.winnerId)
+      });
+    } else if (info.champion) {
+      result.textContent = tr('online.tournamentChampion', {
+        name: playerNameById(info.champion)
+      });
+    } else if (info.winnerId) {
+      result.textContent = tr('online.tournamentWinner', {
+        name: playerNameById(info.winnerId)
+      });
+    } else {
+      result.textContent = tr('online.tournamentNoChampion');
+    }
+
+    wrap.appendChild(result);
+
+    const list = document.createElement('ul');
+    list.className = 'tournament-standings-list';
+    const standings = Array.isArray(info.standings) ? info.standings : [];
+
+    standings.forEach(function (item, index) {
+      const li = document.createElement('li');
+      if (item.id === myId) li.classList.add('is-me');
+      if (info.champion && item.id === info.champion) li.classList.add('is-champion');
+
+      const left = document.createElement('span');
+      left.textContent =
+        (index + 1) + '. ' + item.name + (item.id === myId ? tr('common.youSuffix') : '');
+
+      const right = document.createElement('strong');
+      right.textContent = (Number(item.points) || 0) + ' pts';
+
+      li.appendChild(left);
+      li.appendChild(right);
+      list.appendChild(li);
+    });
+
+    wrap.appendChild(list);
+    return wrap;
   }
 
   function normalizeCode(value) {
@@ -436,6 +1081,9 @@ document.addEventListener('DOMContentLoaded', function () {
           timer: timer,
           answers: answersByPlayer,
           submitted: Array.from(submitted),
+          lastRoundPayload: lastRoundPayload,
+          tournamentMode: tournamentMode,
+          tournament: tournament ? JSON.parse(JSON.stringify(tournament)) : null,
           savedAt: Date.now()
         })
       );
@@ -515,6 +1163,17 @@ document.addEventListener('DOMContentLoaded', function () {
       });
     }
 
+    lastRoundPayload = snapshot.lastRoundPayload && typeof snapshot.lastRoundPayload === 'object'
+      ? snapshot.lastRoundPayload
+      : null;
+
+    tournamentMode = normalizeTournamentMode(snapshot.tournamentMode || tournamentMode);
+    if (snapshot.tournament && typeof snapshot.tournament === 'object') {
+      applyTournamentState(snapshot.tournament);
+    } else {
+      tournament = null;
+    }
+
     return true;
   }
 
@@ -529,6 +1188,17 @@ document.addEventListener('DOMContentLoaded', function () {
     startOnlineBtn.addEventListener('click', function () {
       startGame();
     });
+
+    if (tournamentModeGroup) {
+      tournamentModeGroup.addEventListener('click', function (event) {
+        const button = event.target.closest('[data-tournament-mode]');
+        if (!button || !isHost || lobbyStarted) return;
+        playSound('button');
+        setTournamentMode(button.getAttribute('data-tournament-mode'));
+      });
+    }
+
+    updateTournamentModeUI();
 
     guestPanel.addEventListener('submit', function (event) {
       event.preventDefault();
@@ -1501,9 +2171,14 @@ document.addEventListener('DOMContentLoaded', function () {
         categories: categories,
         maxRounds: maxRounds,
         players: publicPlayers(),
-        roundActive: false
+        roundActive: false,
+        tournament: tournamentGuestInfo(),
+        tournamentState: tournament ? JSON.parse(JSON.stringify(tournament)) : null
       });
-      if (lastRoundPayload) sendAll(lastRoundPayload);
+      if (lastRoundPayload) {
+        sendAll(lastRoundPayload);
+        showRoundModal(lastRoundPayload);
+      }
       broadcastLobby();
     }
 
@@ -1531,9 +2206,9 @@ document.addEventListener('DOMContentLoaded', function () {
     updateRoundHint();
     updateProgressDisplay();
     startTimer(remaining);
-    enableInputs(!submitted.has(myId));
+    enableInputs(!submitted.has(myId) && isTournamentActivePlayer());
 
-    if (!submitted.has(myId)) {
+    if (!submitted.has(myId) && isTournamentActivePlayer()) {
       const firstInput = categoryInputs.querySelector('input');
       if (firstInput) {
         window.setTimeout(function () {
@@ -1904,6 +2579,9 @@ document.addEventListener('DOMContentLoaded', function () {
         break;
 
       case 'surrender':
+        if (tournament && tournament.current && isMatchParticipant(connection.peer)) {
+          forfeitTournamentMatch(connection.peer);
+        }
         markPlayerOffline(connection.peer);
         break;
 
@@ -1936,7 +2614,10 @@ document.addEventListener('DOMContentLoaded', function () {
       round: round,
       letter: letter,
       roundActive: roundActive,
-      lobbyStarted: lobbyStarted
+      lobbyStarted: lobbyStarted,
+      tournamentMode: tournamentMode,
+      tournament: tournamentGuestInfo(),
+      tournamentState: tournament ? JSON.parse(JSON.stringify(tournament)) : null
     });
 
     if (!lobbyStarted || gameOver) return;
@@ -1948,7 +2629,9 @@ document.addEventListener('DOMContentLoaded', function () {
         letter: letter,
         categories: categories,
         maxRounds: maxRounds,
-        timeLeft: Math.max(1, timer)
+        timeLeft: Math.max(1, timer),
+        players: publicPlayers(),
+        tournament: tournamentGuestInfo()
       });
     } else {
       safeSend(connection, {
@@ -1958,7 +2641,8 @@ document.addEventListener('DOMContentLoaded', function () {
         categories: categories,
         maxRounds: maxRounds,
         players: publicPlayers(),
-        roundActive: false
+        roundActive: false,
+        tournament: tournamentGuestInfo()
       });
       if (lastRoundPayload) safeSend(connection, lastRoundPayload);
     }
@@ -1981,6 +2665,12 @@ document.addEventListener('DOMContentLoaded', function () {
         players = sanitizePlayers(message.players);
         categories = sanitizeCategories(message.categories);
         maxRounds = sanitizeMaxRounds(message.maxRounds, maxRounds);
+        tournamentMode = normalizeTournamentMode(message.tournamentMode);
+        if (message.tournamentState) {
+          applyTournamentState(message.tournamentState);
+        } else if (message.tournament) {
+          applyTournamentInfo(message.tournament);
+        }
         setupBoard();
         updateScoreboard();
         updateRoundPill();
@@ -2002,6 +2692,10 @@ document.addEventListener('DOMContentLoaded', function () {
         players = sanitizePlayers(message.players);
         categories = sanitizeCategories(message.categories);
         maxRounds = sanitizeMaxRounds(message.maxRounds, maxRounds);
+        tournamentMode = normalizeTournamentMode(message.tournamentMode);
+        if (message.tournament) {
+          applyTournamentInfo(message.tournament);
+        }
         updateRoundPill();
         updateLobbyUI();
         break;
@@ -2013,6 +2707,12 @@ document.addEventListener('DOMContentLoaded', function () {
         round = Math.max(0, Number(message.round) || round);
         letter = String(message.letter || letter).toUpperCase().slice(0, 1);
         lobbyStarted = Boolean(message.lobbyStarted);
+        tournamentMode = normalizeTournamentMode(message.tournamentMode);
+        if (message.tournamentState) {
+          applyTournamentState(message.tournamentState);
+        } else if (message.tournament) {
+          applyTournamentInfo(message.tournament);
+        }
         updateScoreboard();
         updateRoundPill();
         updateLobbyUI();
@@ -2032,6 +2732,11 @@ document.addEventListener('DOMContentLoaded', function () {
         setConnectionPaused(false);
         hideConnectionNotice();
         hideOverlay();
+        if (message.tournamentState) {
+          applyTournamentState(message.tournamentState);
+        } else if (message.tournament) {
+          applyTournamentInfo(message.tournament);
+        }
         updateScoreboard();
         updateRoundPill();
         updateRoundHint();
@@ -2168,7 +2873,10 @@ document.addEventListener('DOMContentLoaded', function () {
         categories: categories,
         maxRounds: maxRounds,
         lobbyStarted: lobbyStarted,
-        resumed: true
+        resumed: true,
+        tournamentMode: tournamentMode,
+        tournament: tournamentGuestInfo(),
+        tournamentState: tournament ? JSON.parse(JSON.stringify(tournament)) : null
       });
       sendStateTo(connection);
       broadcastLobby();
@@ -2218,7 +2926,10 @@ document.addEventListener('DOMContentLoaded', function () {
       players: publicPlayers(),
       categories: categories,
       maxRounds: maxRounds,
-      lobbyStarted: lobbyStarted
+      lobbyStarted: lobbyStarted,
+      tournamentMode: tournamentMode,
+      tournament: tournamentGuestInfo(),
+      tournamentState: tournament ? JSON.parse(JSON.stringify(tournament)) : null
     });
     broadcastLobby();
     updateLobbyUI();
@@ -2234,6 +2945,7 @@ document.addEventListener('DOMContentLoaded', function () {
     maxRounds = readMaxRounds();
     round = 0;
     usedLetters = [];
+    tournament = null;
     players.forEach(function (player) {
       player.score = 0;
       if (player.id !== myId && !player.connected) {
@@ -2248,6 +2960,12 @@ document.addEventListener('DOMContentLoaded', function () {
     if (liveProgress) liveProgress.classList.remove('hidden');
     broadcastLobby();
     saveHostSnapshot();
+
+    if (tournamentMode !== 'casual') {
+      startTournament();
+      return;
+    }
+
     startNextRound();
   }
 
@@ -2283,6 +3001,17 @@ document.addEventListener('DOMContentLoaded', function () {
   function beginRound(message) {
     if (gameOver) return;
 
+    if (message.tournamentState) {
+      applyTournamentState(message.tournamentState);
+    } else if (message.tournament) {
+      applyTournamentInfo(message.tournament);
+    }
+
+    if (Array.isArray(message.players)) {
+      players = sanitizePlayers(message.players);
+      updateScoreboard();
+    }
+
     const nextRound = Number(message.round);
     const nextLetter = String(message.letter || '').toUpperCase().slice(0, 1);
     const sameRound =
@@ -2302,7 +3031,7 @@ document.addEventListener('DOMContentLoaded', function () {
       hideOverlay();
       if (liveProgress) liveProgress.classList.remove('hidden');
       startTimer(message.timeLeft);
-      enableInputs(!submitted.has(myId));
+      enableInputs(!submitted.has(myId) && isTournamentActivePlayer());
       updateRoundHint();
       updateProgressDisplay();
       return;
@@ -2315,9 +3044,11 @@ document.addEventListener('DOMContentLoaded', function () {
 
     maxRounds = sanitizeMaxRounds(message.maxRounds, maxRounds);
     round =
-      Number.isFinite(nextRound) && nextRound > 0 && nextRound <= maxRounds
-        ? nextRound
-        : round + 1;
+      message.tournament
+        ? (Number.isFinite(nextRound) && nextRound > 0 ? nextRound : round + 1)
+        : Number.isFinite(nextRound) && nextRound > 0 && nextRound <= maxRounds
+          ? nextRound
+          : round + 1;
     letter = LETTERS.includes(nextLetter) ? nextLetter : pickLetter();
     categories = sanitizeCategories(message.categories || categories);
     setupBoard();
@@ -2352,10 +3083,13 @@ document.addEventListener('DOMContentLoaded', function () {
       progressByPlayer[player.id] = 0;
     });
 
+    const canPlay = isTournamentActivePlayer();
+
     if (isHost) {
       autoPlayers.forEach(function (id) {
         if (id === myId) return;
         if (!players.some(function (player) { return player.id === id; })) return;
+        if (tournament && tournament.current && !isMatchParticipant(id)) return;
         answersByPlayer[id] = sanitizeAnswers({});
         penalties[id] = 0;
         submitted.add(id);
@@ -2369,14 +3103,16 @@ document.addEventListener('DOMContentLoaded', function () {
     updateRoundHint();
     updateProgressDisplay();
     startTimer(timeLeft);
-    enableInputs(true);
+    enableInputs(canPlay);
     sendMyProgress();
 
-    const firstInput = categoryInputs.querySelector('input');
-    if (firstInput) {
-      window.setTimeout(function () {
-        firstInput.focus();
-      }, 140);
+    if (canPlay) {
+      const firstInput = categoryInputs.querySelector('input');
+      if (firstInput) {
+        window.setTimeout(function () {
+          firstInput.focus();
+        }, 140);
+      }
     }
   }
 
@@ -2521,9 +3257,17 @@ document.addEventListener('DOMContentLoaded', function () {
   }
 
   function updateRoundPill() {
-    if (roundPill) {
-      roundPill.textContent = tr('game.round', { round: Math.max(1, round), max: maxRounds });
+    if (!roundPill) return;
+
+    if (tournament && tournament.current) {
+      roundPill.textContent = tr('online.tournamentPill', {
+        stage: tr(tournament.current.stage || 'online.stageRound'),
+        match: tournament.matchNumber
+      });
+      return;
     }
+
+    roundPill.textContent = tr('game.round', { round: Math.max(1, round), max: maxRounds });
   }
 
   function updateLetter() {
@@ -2546,9 +3290,21 @@ document.addEventListener('DOMContentLoaded', function () {
       return;
     }
 
-    const activePlayers = players.filter(function (player) {
-      return player.connected;
-    });
+    if (tournament && tournament.current && !isTournamentActivePlayer()) {
+      turnHint.textContent = tr('online.spectatingMatch', {
+        p1: playerNameById(tournament.current.p1),
+        p2: playerNameById(tournament.current.p2)
+      });
+      return;
+    }
+
+    const activePlayers = tournament && tournament.current
+      ? players.filter(function (player) {
+          return isMatchParticipant(player.id);
+        })
+      : players.filter(function (player) {
+          return player.connected;
+        });
 
     if (submitted.has(myId) && activePlayers.every(function (player) {
       return submitted.has(player.id);
@@ -2590,6 +3346,12 @@ document.addEventListener('DOMContentLoaded', function () {
         (player.id === myId ? tr('common.youSuffix') : '') +
         (isAuto ? tr('online.autoSuffix') : '');
       if (!player.connected) row.classList.add('is-offline');
+
+      if (tournament && tournament.current) {
+        const active = isMatchParticipant(player.id);
+        row.classList.toggle('is-active', active);
+        row.classList.toggle('is-idle', !active);
+      }
 
       const score = document.createElement('span');
       score.textContent = player.score;
@@ -2677,19 +3439,19 @@ document.addEventListener('DOMContentLoaded', function () {
   }
 
   function captureMyAnswers() {
-    if (!roundActive || submitted.has(myId)) return;
+    if (!roundActive || submitted.has(myId) || !isTournamentActivePlayer()) return;
 
     answersByPlayer[myId] = sanitizeAnswers(readAnswersFromInputs());
     submitted.add(myId);
   }
 
   function sendDraftAnswers() {
-    if (isHost || !roundActive || submitted.has(myId)) return;
+    if (isHost || !roundActive || submitted.has(myId) || !isTournamentActivePlayer()) return;
     send({ type: 'draft', answers: readAnswersFromInputs() });
   }
 
   function submitMyAnswers(autoSubmit) {
-    if (!roundActive || submitted.has(myId)) return;
+    if (!roundActive || submitted.has(myId) || !isTournamentActivePlayer()) return;
 
     const inputs = categoryInputs.querySelectorAll('input');
     const answers = readAnswersFromInputs();
@@ -2750,9 +3512,13 @@ document.addEventListener('DOMContentLoaded', function () {
   function maybeFinishRound() {
     if (!isHost || !roundActive) return;
 
-    const activePlayers = players.filter(function (player) {
-      return player.connected;
-    });
+    const activePlayers = tournament && tournament.current
+      ? players.filter(function (player) {
+          return isMatchParticipant(player.id);
+        })
+      : players.filter(function (player) {
+          return player.connected;
+        });
 
     if (activePlayers.every(function (player) {
       return submitted.has(player.id);
@@ -2763,6 +3529,11 @@ document.addEventListener('DOMContentLoaded', function () {
 
   function finishRound() {
     if (!isHost || !roundActive || votingActive) return;
+
+    if (tournament && tournament.current) {
+      finishTournamentRound();
+      return;
+    }
 
     captureMyAnswers();
     roundActive = false;
@@ -3031,6 +3802,12 @@ document.addEventListener('DOMContentLoaded', function () {
     round = Number(message.round) || round;
     letter = String(message.letter || letter).toUpperCase().slice(0, 1);
 
+    if (message.tournamentState) {
+      applyTournamentState(message.tournamentState);
+    } else if (message.tournament) {
+      applyTournamentInfo(message.tournament);
+    }
+
     const payloadPlayers = sanitizeResultPlayers(message.players);
     payloadPlayers.forEach(function (incoming) {
       const player = players.find(function (item) {
@@ -3051,9 +3828,12 @@ document.addEventListener('DOMContentLoaded', function () {
       round: round,
       letter: letter,
       players: payloadPlayers,
-      final: Boolean(message.final)
+      final: Boolean(message.final),
+      tournament: message.tournament || null,
+      tournamentState: tournament ? JSON.parse(JSON.stringify(tournament)) : null
     };
 
+    lastRoundPayload = payload;
     markAnswersFromResult(payload);
     showRoundModal(payload);
   }
@@ -3095,13 +3875,29 @@ document.addEventListener('DOMContentLoaded', function () {
     card.setAttribute('role', 'dialog');
     card.setAttribute('aria-modal', 'true');
 
+    const info = payload.tournament || null;
+
     const title = document.createElement('h2');
     title.className = 'game-modal-title';
-    title.textContent = tr('online.roundEndTitle', { round: payload.round });
 
     const subtitle = document.createElement('p');
     subtitle.className = 'game-modal-subtitle';
-    subtitle.textContent = tr('online.roundEndSubtitleMulti', { letter: payload.letter });
+
+    if (info) {
+      title.textContent = info.tie
+        ? tr('online.tournamentTieTitle')
+        : info.walkover
+          ? tr('online.tournamentWalkoverTitle')
+          : tr('online.tournamentResultTitle');
+      subtitle.textContent = tr('online.tournamentMatchSubtitle', {
+        p1: playerNameById(info.current ? info.current.p1 : ''),
+        p2: playerNameById(info.current ? info.current.p2 : ''),
+        letter: payload.letter
+      });
+    } else {
+      title.textContent = tr('online.roundEndTitle', { round: payload.round });
+      subtitle.textContent = tr('online.roundEndSubtitleMulti', { letter: payload.letter });
+    }
 
     const body = document.createElement('div');
     body.className = 'game-modal-body';
@@ -3198,15 +3994,33 @@ document.addEventListener('DOMContentLoaded', function () {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'btn btn-primary';
-    button.textContent = payload.final ? tr('online.seeResult') : tr('online.nextRound');
-    button.addEventListener('click', function () {
-      if (payload.final) {
-        handleFinalContinue();
-        return;
+
+    if (info) {
+      button.textContent = payload.final
+        ? tr('online.seeResult')
+        : info.tie
+          ? tr('online.playTiebreak')
+          : tr('online.nextMatch');
+
+      if (!isHost) {
+        button.disabled = true;
+        button.textContent = tr('online.waitingHostNextMatch');
       }
 
-      handleNextRound();
-    });
+      button.addEventListener('click', function () {
+        handleTournamentContinue(payload);
+      });
+    } else {
+      button.textContent = payload.final ? tr('online.seeResult') : tr('online.nextRound');
+      button.addEventListener('click', function () {
+        if (payload.final) {
+          handleFinalContinue();
+          return;
+        }
+
+        handleNextRound();
+      });
+    }
 
     const revealButton = document.createElement('button');
     revealButton.type = 'button';
@@ -3231,6 +4045,11 @@ document.addEventListener('DOMContentLoaded', function () {
     card.appendChild(body);
     card.appendChild(detailsBody);
     card.appendChild(scoresBody);
+
+    if (info) {
+      card.appendChild(buildTournamentSummary(info));
+    }
+
     card.appendChild(actions);
     modal.appendChild(card);
     document.body.appendChild(modal);
@@ -3542,7 +4361,9 @@ document.addEventListener('DOMContentLoaded', function () {
         { tone: 'warning', autoHide: 4200, hideContinue: true, hideLeave: true }
       );
 
-      if (roundActive && !submitted.has(id)) {
+      if (tournament && tournament.current && isMatchParticipant(id)) {
+        forfeitTournamentMatch(id);
+      } else if (!tournament && roundActive && !submitted.has(id)) {
         answersByPlayer[id] = sanitizeAnswers({});
         penalties[id] = 0;
         submitted.add(id);
@@ -3681,19 +4502,51 @@ document.addEventListener('DOMContentLoaded', function () {
       { tone: 'ok', autoHide: 4200, hideContinue: true, hideLeave: true }
     );
 
+    const wasRoundActive = roundActive;
     roundActive = false;
     closeRoundModal();
 
-    if (round > 0) {
-      prepareRound(round, letter || pickLetter(), ROUND_TIME);
-      sendAll({
-        type: 'roundStart',
-        round: round,
-        letter: letter,
-        categories: categories,
-        maxRounds: maxRounds,
-        timeLeft: ROUND_TIME
-      });
+    if (tournament && !tournament.finished) {
+      if (tournament.current && !wasRoundActive) {
+        if (lastRoundPayload) {
+          sendAll(lastRoundPayload);
+          showRoundModal(lastRoundPayload);
+        } else {
+          startTournamentMatch();
+        }
+      } else if (tournament.current) {
+        round = tournament.matchNumber || round;
+        prepareRound(round, letter || pickLetter(), ROUND_TIME);
+        sendAll({
+          type: 'roundStart',
+          round: round,
+          letter: letter,
+          categories: categories,
+          maxRounds: Math.max(round, 1),
+          timeLeft: ROUND_TIME,
+          players: publicPlayers(),
+          tournament: tournamentGuestInfo(),
+          tournamentState: JSON.parse(JSON.stringify(tournament))
+        });
+      } else {
+        startTournamentMatch();
+      }
+    } else if (round > 0) {
+      if (!wasRoundActive && lastRoundPayload) {
+        sendAll(lastRoundPayload);
+        showRoundModal(lastRoundPayload);
+      } else {
+        prepareRound(round, letter || pickLetter(), ROUND_TIME);
+        sendAll({
+          type: 'roundStart',
+          round: round,
+          letter: letter,
+          categories: categories,
+          maxRounds: maxRounds,
+          timeLeft: ROUND_TIME,
+          players: publicPlayers()
+        });
+      }
     } else {
       startNextRound();
     }
@@ -4068,13 +4921,16 @@ document.addEventListener('DOMContentLoaded', function () {
       type: 'lobby',
       players: publicPlayers(),
       categories: categories,
-      maxRounds: maxRounds
+      maxRounds: maxRounds,
+      tournamentMode: tournamentMode,
+      tournament: tournamentGuestInfo()
     });
   }
 
   function updateLobbyUI() {
     if (!onlineLobby || !onlinePlayerList) return;
 
+    updateTournamentModeUI();
     onlinePlayerList.innerHTML = '';
 
     players.forEach(function (player) {
@@ -4169,10 +5025,14 @@ document.addEventListener('DOMContentLoaded', function () {
         const bestScore = results.reduce(function (best, player) {
           return Math.max(best, Number(player.score) || 0);
         }, Number.NEGATIVE_INFINITY);
+        const tournamentScore = tournament && tournament.standings && tournament.standings[mine.id]
+          ? Number(tournament.standings[mine.id].points) || 0
+          : null;
+        const finalScore = tournamentScore === null ? mine.score : tournamentScore;
 
         window.STOP_AUTH.recordGame({
-          score: mine.score,
-          won: mine.score >= bestScore
+          score: finalScore,
+          won: finalScore >= bestScore
         }).catch(function () {
           /* offline ou sessão expirada: o jogo continua normalmente */
         });
@@ -4258,6 +5118,10 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     if (isHost) {
+      if (tournament && roundActive && tournament.current && isMatchParticipant(myId)) {
+        forfeitTournamentMatch(myId);
+        return;
+      }
       clearHostSnapshot();
       leaving = true;
       closeConnection();

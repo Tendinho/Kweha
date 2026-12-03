@@ -16,7 +16,7 @@
   <title data-i18n="game.pageTitle">Kweha — Jogo</title>
   <link rel="stylesheet" href="/css/main.css" />
   <link rel="stylesheet" href="/css/menu-jogo.css" />
-  <link rel="stylesheet" href="/css/online.css?v=20261201b" />
+  <link rel="stylesheet" href="/css/online.css?v=20261203a" />
   <link rel="stylesheet" href="/css/theme.css?v=20261202a" />
 </head>
 <body>
@@ -128,8 +128,18 @@
       </form>
 
       <div class="online-lobby hidden" id="online-lobby">
-        <span class="online-label" id="online-players-label">0/4 jogadores na sala</span>
+        <span class="online-label" id="online-players-label">0/10 jogadores na sala</span>
         <ul class="online-player-list" id="online-player-list"></ul>
+        <div class="online-tournament hidden" id="online-tournament">
+          <span class="online-label" data-i18n="online.matchMode">Modo de partida</span>
+          <div class="tournament-mode-group" id="tournament-mode-group" role="group" data-i18n-aria-label="online.matchModeAria">
+            <button type="button" class="tournament-mode-btn ativo" data-tournament-mode="casual" data-i18n="online.modeCasual">Casual</button>
+            <button type="button" class="tournament-mode-btn" data-tournament-mode="league" data-i18n="online.modeLeague">Liga</button>
+            <button type="button" class="tournament-mode-btn" data-tournament-mode="knockout" data-i18n="online.modeKnockout">Eliminatória</button>
+          </div>
+          <p class="tournament-help" id="tournament-help" data-i18n="online.modeCasualHelp">Partida normal: todos jogam em cada ronda.</p>
+        </div>
+        <p class="online-mode-indicator hidden" id="online-mode-indicator"></p>
         <button class="btn btn-primary btn-lg hidden" id="start-online-btn" type="button" data-i18n="online.startMatch">
           Começar partida
         </button>
@@ -180,13 +190,13 @@
   </section>
 
   <script src="/js/storage.js?v=20261126b"></script>
-  <script src="/js/i18n.js?v=20261201b"></script>
+  <script src="/js/i18n.js?v=20261203a"></script>
   <script src="/js/install.js?v=20261202a"></script>
   <script src="/js/words.js?v=20261128a"></script>
   <script src="/js/words-expansion.js?v=20261201a"></script>
   <script src="/js/audio.js?v=20261126b"></script>
   <script src="/js/auth.js?v=20261126b"></script>
   <script src="/js/menu-jogo.js?v=20261202b"></script>
-  <script src="/js/online-game.js?v=20261202b"></script>
+  <script src="/js/online-game.js?v=20261203a"></script>
 </body>
 </html>

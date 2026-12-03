@@ -76,10 +76,13 @@ navegador, ou usar o servidor para teres também login e estatísticas.
 
 ### Online / Multiplayer
 
-- Até 4 jogadores por sala.
+- Até 10 jogadores por sala.
 - O anfitrião escolhe as categorias e o número de rondas para toda a sala.
 - O anfitrião cria a sala e partilha o código de 5 caracteres.
 - Os restantes jogadores escolhem `Entrar na sala` e introduzem o código.
+- No lobby, o anfitrião pode escolher `Casual`, `Liga` ou `Eliminatória`.
+  - `Liga`: todos se enfrentam 1vs1; cada vitória vale 3 pontos.
+  - `Eliminatória`: bracket até 10 jogadores, com desempates e avanço por desistência.
 - A biblioteca PeerJS é carregada localmente de `assets/vendor/peerjs.min.js`; não
   depende de CDN.
 - O modo online precisa de Internet para a sinalização PeerJS e de WebRTC entre os
