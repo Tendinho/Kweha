@@ -8,25 +8,115 @@
   --paper: #0e1626;
   --paper-soft: #121d30;
   --paper-edge: #1c2a42;
-  --ink: #e7eefb;
-  --ink-soft: #a9bad3;
-  --ink-faint: #7a8fab;
-  --ruled: rgba(120, 170, 255, 0.12);
-  --margin-line: #b6485f;
-  --navy: #eaf2ff;
+  --ink: #eef4ff;
+  --ink-soft: #b8c9e2;
+  --ink-faint: #9fb4d0;
+  --ruled: rgba(120, 170, 255, 0.16);
+  --margin-line: #d05a70;
+  --navy: #eef5ff;
 
   --surface: #15223a;
   --surface-2: #1a2b47;
   --surface-3: #22344f;
-  --surface-input: #0f1a2b;
-  --border-soft: rgba(150, 185, 230, 0.16);
-  --border-strong: rgba(150, 185, 230, 0.28);
+  --surface-input: #101d31;
+  --border-soft: rgba(150, 185, 230, 0.2);
+  --border-strong: rgba(150, 185, 230, 0.34);
 
   --shadow-soft: 0 18px 40px rgba(0, 0, 0, 0.55);
   --shadow-card: 0 10px 24px rgba(0, 0, 0, 0.45);
   --shadow-hard: 0 6px 0 rgba(0, 0, 0, 0.35);
 
   color-scheme: dark;
+}
+
+/* ---------- Tema Angola (cores da bandeira) ---------- */
+
+:root[data-theme='angola'] {
+  --paper: #fff8e7;
+  --paper-soft: #ffefcc;
+  --paper-edge: #ead9b0;
+  --ink: #1a120a;
+  --ink-soft: #4d3a25;
+  --ink-faint: #766049;
+  --ruled: rgba(249, 214, 22, 0.34);
+  --margin-line: #ce1126;
+  --navy: #140d07;
+
+  --accent: #ce1126;
+  --accent-2: #8f0a19;
+  --accent-3: #0f7a52;
+  --accent-4: #1f6fc4;
+  --gold: #f9d616;
+  --danger: #ce1126;
+
+  color-scheme: light;
+}
+
+/* ---------- Tema Oceano ---------- */
+
+:root[data-theme='ocean'] {
+  --paper: #eef8ff;
+  --paper-soft: #e2f1fb;
+  --paper-edge: #c8ddec;
+  --ink: #0c2436;
+  --ink-soft: #33566d;
+  --ink-faint: #5f8198;
+  --ruled: rgba(14, 116, 144, 0.2);
+  --margin-line: #0d9488;
+  --navy: #082a3f;
+
+  --accent: #0e7490;
+  --accent-2: #155e75;
+  --accent-3: #0d9488;
+  --accent-4: #2563eb;
+  --gold: #f59e0b;
+  --danger: #dc2626;
+
+  color-scheme: light;
+}
+
+html[data-theme='angola'] body {
+  background: radial-gradient(circle at 50% -10%, #5a0f18 0%, #140607 65%);
+}
+
+html[data-theme='ocean'] body {
+  background: radial-gradient(circle at 50% -10%, #0b4a63 0%, #041420 65%);
+}
+
+html[data-theme='angola'] .notebook-page {
+  box-shadow: inset 0 0 140px rgba(206, 17, 38, 0.12);
+}
+
+html[data-theme='ocean'] .notebook-page {
+  box-shadow: inset 0 0 140px rgba(14, 116, 144, 0.14);
+}
+
+.theme-option-angola {
+  background: linear-gradient(135deg, #ce1126 0 46%, #f9d616 46% 60%, #1a120a 60%);
+  border-color: transparent;
+  color: #ffffff;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.55);
+}
+
+.theme-option-angola.selected {
+  box-shadow: 0 0 0 3px #f9d616, 0 4px 0 rgba(16, 42, 67, 0.16);
+}
+
+.theme-option-ocean {
+  background: linear-gradient(135deg, #0e7490, #155e75);
+  border-color: transparent;
+  color: #ffffff;
+}
+
+.theme-option-ocean.selected {
+  box-shadow: 0 0 0 3px #67e8f9, 0 4px 0 rgba(16, 42, 67, 0.16);
+}
+
+@media (max-width: 720px) {
+  html[data-theme='angola'] .notebook-page,
+  html[data-theme='ocean'] .notebook-page {
+    box-shadow: inset 0 0 90px rgba(0, 0, 0, 0.12);
+  }
 }
 
 /* ---------- Botão flutuante de tema ---------- */

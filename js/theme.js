@@ -7,7 +7,14 @@
   'use strict';
 
   const STORAGE_KEY = 'kweha-theme';
-  const CHOICES = ['auto', 'light', 'night'];
+  const CHOICES = ['auto', 'light', 'night', 'angola', 'ocean'];
+  const CUSTOM_THEMES = ['angola', 'ocean'];
+  const THEME_COLORS = {
+    light: '#0b1024',
+    night: '#070d19',
+    angola: '#140607',
+    ocean: '#071b2b'
+  };
   const media = window.matchMedia
     ? window.matchMedia('(prefers-color-scheme: dark)')
     : null;
@@ -35,7 +42,13 @@
     if (value === 'auto') {
       return media && media.matches ? 'night' : 'light';
     }
-    return value === 'night' ? 'night' : 'light';
+    if (value === 'night') return 'night';
+    if (CUSTOM_THEMES.indexOf(value) !== -1) return value;
+    return 'light';
+  }
+
+  function isDark(theme) {
+    return theme === 'night';
   }
 
   function tr(key, fallback) {
@@ -45,7 +58,7 @@
   function updateMeta(theme) {
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) {
-      meta.setAttribute('content', theme === 'night' ? '#070d19' : '#0b1024');
+      meta.setAttribute('content', THEME_COLORS[theme] || THEME_COLORS.light);
     }
   }
 
@@ -53,16 +66,16 @@
     if (!toggleButton) return;
 
     const theme = resolve(choice);
-    toggleButton.innerHTML = theme === 'night' ? ICONS.light : ICONS.night;
+    const dark = isDark(theme);
+    toggleButton.innerHTML = dark ? ICONS.light : ICONS.night;
 
-    const label =
-      theme === 'night'
-        ? tr('theme.toLight', 'Ativar modo claro')
-        : tr('theme.toNight', 'Ativar modo noturno');
+    const label = dark
+      ? tr('theme.toLight', 'Ativar modo claro')
+      : tr('theme.toNight', 'Ativar modo noturno');
 
     toggleButton.setAttribute('aria-label', label);
     toggleButton.setAttribute('title', label);
-    toggleButton.setAttribute('aria-pressed', String(theme === 'night'));
+    toggleButton.setAttribute('aria-pressed', String(dark));
   }
 
   function apply(value) {
@@ -92,7 +105,7 @@
   }
 
   function toggle() {
-    setChoice(resolve(choice) === 'night' ? 'light' : 'night');
+    setChoice(isDark(resolve(choice)) ? 'light' : 'night');
   }
 
   function buildToggle() {

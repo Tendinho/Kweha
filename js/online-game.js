@@ -10,6 +10,7 @@ document.addEventListener('DOMContentLoaded', function () {
   const PEER_JS_CDN = 'https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js';
   const ROUND_TIME = 120;
   const VOTE_TIME = 30;
+  const STOP_GRACE_MS = 1200;
   const ROUND_OPTIONS = [3, 5, 10, 15];
   let maxRounds = readMaxRounds();
   const MAX_PLAYERS = 10;
@@ -2558,7 +2559,7 @@ document.addEventListener('DOMContentLoaded', function () {
         if (message.manual) {
           playSound('stop');
           sendAllExcept(connection.peer, { type: 'stopSound' });
-          finishRound();
+          beginRoundStop();
           break;
         }
         updateRoundHint();
@@ -2814,6 +2815,17 @@ document.addEventListener('DOMContentLoaded', function () {
         if (roundActive && !submitted.has(myId)) {
           submitMyAnswers(true);
         }
+        break;
+
+      case 'roundStop':
+        if (!roundActive) break;
+        clearInterval(timerInterval);
+        if (!submitted.has(myId) && isTournamentActivePlayer()) {
+          submitMyAnswers(true);
+        } else {
+          enableInputs(false);
+        }
+        updateRoundHint();
         break;
 
       case 'stopSound':
@@ -3506,7 +3518,24 @@ document.addEventListener('DOMContentLoaded', function () {
       return;
     }
 
-    finishRound();
+    beginRoundStop();
+  }
+
+  function beginRoundStop() {
+    if (!isHost || !roundActive || votingActive) return;
+
+    // Guarda a resposta do anfitrião no estado atual e pede a todos os
+    // jogadores que enviem o que já escreveram antes de fechar a ronda.
+    captureMyAnswers();
+    clearInterval(timerInterval);
+    enableInputs(false);
+    updateRoundHint();
+    sendAll({ type: 'roundStop' });
+
+    clearTimeout(finishTimer);
+    finishTimer = window.setTimeout(function () {
+      finishRound();
+    }, STOP_GRACE_MS);
   }
 
   function maybeFinishRound() {
