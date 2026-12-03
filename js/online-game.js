@@ -434,6 +434,8 @@ document.addEventListener('DOMContentLoaded', function () {
           myId: myId,
           roundActive: roundActive,
           timer: timer,
+          answers: answersByPlayer,
+          submitted: Array.from(submitted),
           savedAt: Date.now()
         })
       );
@@ -498,6 +500,21 @@ document.addEventListener('DOMContentLoaded', function () {
 
     roundActive = Boolean(snapshot.roundActive);
     timer = Math.max(1, Math.min(ROUND_TIME, Number(snapshot.timer) || ROUND_TIME));
+
+    answersByPlayer = {};
+    if (snapshot.answers && typeof snapshot.answers === 'object') {
+      Object.keys(snapshot.answers).forEach(function (id) {
+        answersByPlayer[id] = sanitizeAnswers(snapshot.answers[id]);
+      });
+    }
+
+    submitted = new Set();
+    if (Array.isArray(snapshot.submitted)) {
+      snapshot.submitted.forEach(function (id) {
+        if (typeof id === 'string') submitted.add(id);
+      });
+    }
+
     return true;
   }
 
@@ -1461,15 +1478,21 @@ document.addEventListener('DOMContentLoaded', function () {
 
     if (roundActive) {
       const remaining = Math.max(1, Math.min(ROUND_TIME, timer));
-      prepareRound(round, letter, remaining);
+      resumeActiveRound(remaining);
+      broadcastProgress();
+      hostConns.forEach(function (connection) {
+        sendStateTo(connection);
+      });
+    } else if (votingActive && votingPayload) {
       sendAll({
-        type: 'roundStart',
+        type: 'votingStart',
         round: round,
         letter: letter,
         categories: categories,
-        maxRounds: maxRounds,
-        timeLeft: remaining
+        players: votingPayload.players,
+        resume: true
       });
+      broadcastLobby();
     } else {
       sendAll({
         type: 'hostResume',
@@ -1480,10 +1503,44 @@ document.addEventListener('DOMContentLoaded', function () {
         players: publicPlayers(),
         roundActive: false
       });
+      if (lastRoundPayload) sendAll(lastRoundPayload);
       broadcastLobby();
     }
 
     saveHostSnapshot();
+  }
+
+  // Retoma a ronda em curso sem limpar o que cada jogador já escreveu.
+  function resumeActiveRound(remaining) {
+    roundActive = true;
+    clearInterval(timerInterval);
+
+    const myAnswers = answersByPlayer[myId];
+    if (myAnswers && typeof myAnswers === 'object') {
+      categoryInputs.querySelectorAll('input').forEach(function (input) {
+        const answer = myAnswers[input.dataset.category];
+        if (!input.value.trim() && typeof answer === 'string' && answer) {
+          input.value = answer;
+        }
+      });
+    }
+
+    updateRoundPill();
+    updateScoreboard();
+    updateLetter();
+    updateRoundHint();
+    updateProgressDisplay();
+    startTimer(remaining);
+    enableInputs(!submitted.has(myId));
+
+    if (!submitted.has(myId)) {
+      const firstInput = categoryInputs.querySelector('input');
+      if (firstInput) {
+        window.setTimeout(function () {
+          firstInput.focus();
+        }, 140);
+      }
+    }
   }
 
   function connectToHost(value) {
@@ -2226,12 +2283,35 @@ document.addEventListener('DOMContentLoaded', function () {
   function beginRound(message) {
     if (gameOver) return;
 
+    const nextRound = Number(message.round);
+    const nextLetter = String(message.letter || '').toUpperCase().slice(0, 1);
+    const sameRound =
+      roundActive &&
+      !votingActive &&
+      Number.isFinite(nextRound) &&
+      nextRound === round &&
+      (!nextLetter || nextLetter === letter);
+
+    // O anfitrião voltou a ligar-se a meio da ronda: retomar sem apagar
+    // as respostas que já estão nos campos.
+    if (sameRound) {
+      closeRoundModal();
+      lobbyStarted = true;
+      setConnectionPaused(false);
+      hideConnectionNotice();
+      hideOverlay();
+      if (liveProgress) liveProgress.classList.remove('hidden');
+      startTimer(message.timeLeft);
+      enableInputs(!submitted.has(myId));
+      updateRoundHint();
+      updateProgressDisplay();
+      return;
+    }
+
     closeRoundModal();
     lobbyStarted = true;
     setConnectionPaused(false);
     hideConnectionNotice();
-    const nextRound = Number(message.round);
-    const nextLetter = String(message.letter || '').toUpperCase().slice(0, 1);
 
     maxRounds = sanitizeMaxRounds(message.maxRounds, maxRounds);
     round =
@@ -2727,6 +2807,20 @@ document.addEventListener('DOMContentLoaded', function () {
   function beginVoting(message) {
     if (gameOver) return;
 
+    const nextRound = Number(message.round);
+
+    // Se o anfitrião voltou a ligar-se durante a votação, não apagar os
+    // votos já escolhidos por este jogador.
+    if (
+      votingActive &&
+      roundModal &&
+      (!Number.isFinite(nextRound) || nextRound === round)
+    ) {
+      setConnectionPaused(false);
+      hideConnectionNotice();
+      return;
+    }
+
     closeRoundModal();
     roundActive = false;
     votingActive = true;
@@ -2846,6 +2940,13 @@ document.addEventListener('DOMContentLoaded', function () {
           return;
         }
 
+        // A letra sorteada é objetiva: uma resposta que não começa por ela
+        // nunca pode contar como certa, mesmo que os votos digam o contrário.
+        if (!startsWithLetter(answer)) {
+          result[player.id][category] = false;
+          return;
+        }
+
         let validVotes = 0;
         let invalidVotes = 0;
 
@@ -2858,8 +2959,13 @@ document.addEventListener('DOMContentLoaded', function () {
           else if (choice === false) invalidVotes += 1;
         });
 
-        result[player.id][category] =
-          validVotes + invalidVotes === 0 ? true : validVotes >= invalidVotes;
+        if (validVotes + invalidVotes === 0) {
+          // Sem votos, usa o dicionário em vez de assumir que está tudo certo.
+          result[player.id][category] = isAnswerValid(category, answer);
+          return;
+        }
+
+        result[player.id][category] = validVotes > invalidVotes;
       });
     });
 
@@ -3147,7 +3253,7 @@ document.addEventListener('DOMContentLoaded', function () {
         const answer = player.answers && player.answers[category]
           ? String(player.answers[category]).trim()
           : '';
-        myVoteSelections[player.id][category] = answer.length > 0;
+        myVoteSelections[player.id][category] = isAnswerValid(category, answer);
       });
     });
 
@@ -3736,11 +3842,13 @@ document.addEventListener('DOMContentLoaded', function () {
       return normalize(answer).length >= 1;
     }
 
-    if (category === 'profession') {
-      return normalize(answer).length >= 3;
+    const dictionaries = getCategoryDictionaries(category);
+
+    if (!dictionaries.length) {
+      if (category === 'profession') return normalize(answer).length >= 3;
+      return normalize(answer).length >= 2;
     }
 
-    const dictionaries = getCategoryDictionaries(category);
     return dictionaries.some(function (dictionary) {
       return dictionary.some(function (word) {
         return matchesAnswer(category, answer, word);

@@ -343,6 +343,28 @@ document.addEventListener('DOMContentLoaded', function () {
     return normalize(a) === normalize(b);
   }
 
+  function getCategoryDictionaries(category) {
+    const seen = new Set();
+    const list = [];
+
+    function addDictionary(dictionary) {
+      if (!Array.isArray(dictionary) || seen.has(dictionary)) return;
+      seen.add(dictionary);
+      list.push(dictionary);
+    }
+
+    addDictionary(dictionaries[category]);
+
+    if (window.STOP_WORDS_BY_LANG) {
+      Object.keys(window.STOP_WORDS_BY_LANG).forEach(function (languageKey) {
+        const languageData = window.STOP_WORDS_BY_LANG[languageKey];
+        addDictionary(languageData && languageData.categories && languageData.categories[category]);
+      });
+    }
+
+    return list;
+  }
+
   function startGame() {
     gameActive = true;
     currentRound = 0;
@@ -603,8 +625,25 @@ document.addEventListener('DOMContentLoaded', function () {
 
   function isAnswerValid(category, answer) {
     if (!answer || !startsWithLetter(answer)) return false;
-    if (category === 'name') return normalize(answer).length >= 1;
-    return normalize(answer).length >= 2;
+
+    const normalized = normalize(answer);
+    if (!normalized) return false;
+
+    // Nomes são abertos: qualquer nome que comece pela letra serve.
+    if (category === 'name') return normalized.length >= 1;
+
+    const categoryDictionaries = getCategoryDictionaries(category);
+
+    if (!categoryDictionaries.length) {
+      if (category === 'profession') return normalized.length >= 3;
+      return normalized.length >= 2;
+    }
+
+    return categoryDictionaries.some(function (dictionary) {
+      return dictionary.some(function (word) {
+        return sameAnswer(category, answer, word);
+      });
+    });
   }
 
   function calculateScoresVsComputer(playerAnswers, validAnswers) {
