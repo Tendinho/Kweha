@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#0b1024" />
-  <script src="/js/theme.js?v=20261203b"></script>
+  <script src="/js/theme.js?v=20261203c"></script>
   <link rel="icon" href="/assets/icons/favicon.ico" sizes="any" />
   <link rel="icon" type="image/png" sizes="32x32" href="/assets/icons/favicon-32x32.png" />
   <link rel="icon" type="image/png" sizes="16x16" href="/assets/icons/favicon-16x16.png" />
@@ -16,7 +16,7 @@
   <title data-i18n="categories.pageTitle">Kweha — Categorias</title>
   <link rel="stylesheet" href="/css/main.css" />
   <link rel="stylesheet" href="/css/menu-escolha.css" />
-  <link rel="stylesheet" href="/css/theme.css?v=20261203b" />
+  <link rel="stylesheet" href="/css/theme.css?v=20261203c" />
 </head>
 <body>
   <main class="notebook-page">
@@ -407,10 +407,27 @@
           </span>
         </button>
 
+        <button class="category-item" type="button" data-category="language" aria-pressed="false">
+          <span class="category-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24">
+              <use href="/assets/icons/sprite.svg#i-globe"></use>
+            </svg>
+          </span>
+          <span class="category-info">
+            <span class="category-name" data-i18n="category.language">Línguas</span>
+            <span class="category-foot" data-i18n="categories.optional">Opcional</span>
+          </span>
+          <span class="category-check" aria-hidden="true">
+            <svg viewBox="0 0 24 24">
+              <use href="/assets/icons/sprite.svg#i-check"></use>
+            </svg>
+          </span>
+        </button>
+
       </section>
 
       <footer class="category-footer">
-        <span class="selection-count" id="selection-count">2 de 18 categorias</span>
+        <span class="selection-count" id="selection-count">2 de 20 categorias</span>
         <button id="next-to-config" class="btn btn-primary btn-lg" type="button">
           <span data-i18n="categories.playNow">Jogar agora</span>
           <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -422,8 +439,8 @@
   </main>
 
   <script src="/js/storage.js?v=20261126b"></script>
-  <script src="/js/i18n.js?v=20261203b"></script>
-  <script src="/js/install.js?v=20261203b"></script>
+  <script src="/js/i18n.js?v=20261203c"></script>
+  <script src="/js/install.js?v=20261203c"></script>
   <script src="/js/audio.js?v=20261126b"></script>
   <script src="/js/menu-escolha.js?v=20261126b"></script>
 </body>

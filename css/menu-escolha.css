@@ -197,6 +197,18 @@
 .category-item:nth-child(16) {
   --cat-color: #c2255c;
 }
+.category-item:nth-child(17) {
+  --cat-color: #2b8a3e;
+}
+.category-item:nth-child(18) {
+  --cat-color: #5f3dc4;
+}
+.category-item:nth-child(19) {
+  --cat-color: #d9480f;
+}
+.category-item:nth-child(20) {
+  --cat-color: #0b7285;
+}
 
 .category-item:hover {
   transform: translateY(-5px) rotate(-0.6deg);

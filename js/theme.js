@@ -1,5 +1,5 @@
 /* ============================================================
-   Kweha — Gestão de temas (claro, noturno, automático)
+   Kweha — Gestão de temas (claro, noturno, automático, Angola, Oceano)
    Carregado no <head> para aplicar o tema antes da pintura.
    ============================================================ */
 
@@ -12,7 +12,7 @@
   const THEME_COLORS = {
     light: '#0b1024',
     night: '#070d19',
-    angola: '#140607',
+    angola: '#120304',
     ocean: '#071b2b'
   };
   const media = window.matchMedia
@@ -48,7 +48,7 @@
   }
 
   function isDark(theme) {
-    return theme === 'night';
+    return theme === 'night' || theme === 'angola';
   }
 
   function tr(key, fallback) {
@@ -83,6 +83,7 @@
     const root = document.documentElement;
     root.setAttribute('data-theme', theme);
     root.setAttribute('data-theme-choice', value);
+    root.setAttribute('data-theme-tone', isDark(theme) ? 'dark' : 'light');
     updateMeta(theme);
     updateToggle();
   }

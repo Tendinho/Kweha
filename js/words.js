@@ -31,7 +31,8 @@
   // para "Petro Atlético de Luanda", "Sagrada" para "Sagrada Esperança").
   const ALIAS_CATEGORIES = new Set([
     'football', 'city', 'food', 'fruit', 'country', 'movie', 'series', 'anime',
-    'novela', 'videogame', 'brand', 'sport', 'singer', 'musicstyle'
+    'novela', 'videogame', 'brand', 'sport', 'singer', 'musicstyle',
+    'language'
   ]);
 
   function tokensOf(value) {

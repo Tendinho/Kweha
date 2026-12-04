@@ -34,7 +34,8 @@ document.addEventListener('DOMContentLoaded', function () {
     'profession',
     'videogame',
     'singer',
-    'musicstyle'
+    'musicstyle',
+    'language'
   ];
 
   const role = localStorage.getItem('onlineRole') === 'host' ? 'host' : 'guest';
