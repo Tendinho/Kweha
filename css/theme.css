@@ -1193,3 +1193,31 @@ html[data-theme='angola'] .account-feedback.is-error {
     background: linear-gradient(to top, var(--paper) 72%, rgba(23, 6, 8, 0));
   }
 }
+
+/* ---------- Correções de especificidade: Angola sobre o tema escuro ---------- */
+
+html[data-theme='angola'][data-theme-tone='dark'] body {
+  background: radial-gradient(circle at 50% -10%, #5a0f18 0%, #140607 65%);
+  color: var(--ink);
+}
+
+html[data-theme='angola'][data-theme-tone='dark'] .notebook-page {
+  background-color: var(--paper);
+  background-image:
+    radial-gradient(rgba(249, 214, 22, 0.06) 1px, transparent 1.6px),
+    radial-gradient(rgba(249, 214, 22, 0.04) 1px, transparent 1.6px),
+    repeating-linear-gradient(
+      to bottom,
+      transparent 0 31px,
+      var(--ruled) 31px 32px
+    ),
+    linear-gradient(
+      to right,
+      transparent 0 75px,
+      var(--margin-line) 75px 77px,
+      transparent 77px
+    );
+  background-size: 24px 24px, 36px 36px, 100% 32px, 100% 100%;
+  background-position: 0 0, 12px 12px, 0 0, 0 0;
+  box-shadow: inset 0 0 140px rgba(206, 17, 38, 0.12);
+}

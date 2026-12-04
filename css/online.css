@@ -93,6 +93,7 @@
 
 .online-player-badge {
   flex: 0 0 auto;
+  margin-left: auto;
   padding: 3px 9px;
   border-radius: 999px;
   background: rgba(255, 122, 24, 0.16);
@@ -107,6 +108,31 @@
   background: rgba(47, 127, 224, 0.14);
   color: #1f5fae;
 }
+
+.online-kick-btn {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: rgba(217, 48, 37, 0.12);
+  color: #b3261e;
+  font-size: 1.1rem;
+  font-weight: 900;
+  line-height: 1;
+  cursor: pointer;
+  transition: background 0.15s ease, transform 0.15s ease;
+}
+
+.online-kick-btn:hover,
+.online-kick-btn:focus-visible {
+  background: rgba(217, 48, 37, 0.22);
+  transform: scale(1.08);
+}
+
 
 .online-lobby .btn {
   margin-top: 4px;
@@ -1019,4 +1045,12 @@
 
 .tournament-standings-list li.is-champion {
   color: #b35209;
+}
+
+.tournament-eliminated-title {
+  margin-top: 12px;
+}
+
+.tournament-eliminated-list {
+  opacity: 0.85;
 }

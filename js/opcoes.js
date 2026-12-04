@@ -8,8 +8,10 @@ document.addEventListener('DOMContentLoaded', function () {
   const volumeDown = document.getElementById('volume-down');
   const volumeUp = document.getElementById('volume-up');
   const volumeValue = document.getElementById('volume-value');
-  const languageOptions = Array.from(document.querySelectorAll('.language-option'));
+  const languageOptions = Array.from(document.querySelectorAll('.language-option[data-lang]'));
   const themeOptions = Array.from(document.querySelectorAll('.theme-option-btn'));
+  const durationOptions = Array.from(document.querySelectorAll('.duration-option'));
+  const TIME_OPTIONS = [60, 90, 120, 180];
   const themeManager = window.KwehaTheme;
   const backBtn = document.getElementById('back-to-main');
 
@@ -25,6 +27,7 @@ document.addEventListener('DOMContentLoaded', function () {
   setVolumeValue(Number.isFinite(initialVolume) ? initialVolume : 0.5, false);
   applyLanguage(i18n ? initialLanguage : settings.language || 'en');
   applyTheme(themeManager ? themeManager.getChoice() : 'auto');
+  applyDuration(readDuration());
 
   soundToggle.addEventListener('change', function () {
     save({ soundEnabled: soundToggle.checked });
@@ -71,6 +74,22 @@ document.addEventListener('DOMContentLoaded', function () {
     });
   });
 
+  durationOptions.forEach((option) => {
+    option.addEventListener('click', function () {
+      const seconds = Number(option.dataset.duration);
+      if (!TIME_OPTIONS.includes(seconds)) return;
+
+      try {
+        localStorage.setItem('roundTime', String(seconds));
+      } catch (error) {
+        /* armazenamento indisponível */
+      }
+
+      applyDuration(seconds);
+      if (manager) manager.play('button');
+    });
+  });
+
   window.addEventListener('stop:themechange', function (event) {
     const choice = event.detail ? event.detail.choice : null;
     applyTheme(choice || (themeManager ? themeManager.getChoice() : 'auto'));
@@ -105,6 +124,19 @@ document.addEventListener('DOMContentLoaded', function () {
   function applyTheme(choice) {
     themeOptions.forEach((option) => {
       const isSelected = option.dataset.themeChoice === choice;
+      option.classList.toggle('selected', isSelected);
+      option.setAttribute('aria-pressed', String(isSelected));
+    });
+  }
+
+  function readDuration() {
+    const stored = Number(localStorage.getItem('roundTime'));
+    return TIME_OPTIONS.includes(stored) ? stored : 120;
+  }
+
+  function applyDuration(seconds) {
+    durationOptions.forEach((option) => {
+      const isSelected = Number(option.dataset.duration) === Number(seconds);
       option.classList.toggle('selected', isSelected);
       option.setAttribute('aria-pressed', String(isSelected));
     });

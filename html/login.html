@@ -75,6 +75,39 @@
             <button class="btn btn-primary btn-block" type="submit" id="login-submit" data-i18n="login.submitLogin">
               Entrar
             </button>
+            <button class="auth-link" type="button" id="forgot-password" data-i18n="login.forgot">
+              Esqueci-me da palavra-passe
+            </button>
+          </form>
+
+          <form class="auth-form hidden" id="forgot-form" autocomplete="on">
+            <h2 class="auth-form-title" data-i18n="login.forgotTitle">Recuperar palavra-passe</h2>
+            <p class="auth-form-help" data-i18n="login.forgotHelp">Introduz o email da tua conta. Se existir, enviaremos um código de recuperação.</p>
+            <label class="auth-field" for="forgot-email">
+              <span class="auth-label" data-i18n="login.email">Email</span>
+              <input class="input" type="email" id="forgot-email" name="email" data-i18n-placeholder="login.emailPlaceholder" placeholder="tu@exemplo.com" autocomplete="email" required />
+            </label>
+            <button class="btn btn-primary btn-block" type="submit" id="forgot-submit" data-i18n="login.forgotSubmit">
+              Enviar código
+            </button>
+            <button class="auth-link" type="button" id="forgot-cancel" data-i18n="common.cancel">Cancelar</button>
+          </form>
+
+          <form class="auth-form hidden" id="reset-form" autocomplete="off">
+            <h2 class="auth-form-title" data-i18n="login.resetTitle">Recuperar palavra-passe</h2>
+            <p class="auth-form-help" data-i18n="login.resetHelp">Introduz o código que recebeste e escolhe uma nova palavra-passe.</p>
+            <label class="auth-field" for="reset-token">
+              <span class="auth-label" data-i18n="login.resetToken">Código de recuperação</span>
+              <input class="input" type="text" id="reset-token" name="token" autocomplete="one-time-code" required />
+            </label>
+            <label class="auth-field" for="reset-password">
+              <span class="auth-label" data-i18n="login.resetPassword">Nova palavra-passe</span>
+              <input class="input" type="password" id="reset-password" name="password" autocomplete="new-password" minlength="6" required />
+            </label>
+            <button class="btn btn-primary btn-block" type="submit" id="reset-submit" data-i18n="login.resetSubmit">
+              Guardar nova palavra-passe
+            </button>
+            <button class="auth-link" type="button" id="reset-cancel" data-i18n="common.cancel">Cancelar</button>
           </form>
 
           <form class="auth-form hidden" id="register-form" autocomplete="on">

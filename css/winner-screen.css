@@ -70,6 +70,21 @@
   height: 58%;
 }
 
+.winner-video {
+  display: block;
+  width: min(100%, 360px);
+  max-height: 220px;
+  margin: 0 auto 16px;
+  border-radius: 18px;
+  background: #0b1024;
+  box-shadow: 0 10px 24px rgba(16, 42, 67, 0.24);
+  object-fit: cover;
+}
+
+.winner-video[hidden] {
+  display: none;
+}
+
 .winner-title {
   font-family: var(--font-title);
   font-size: clamp(2rem, 5vw, 3rem);

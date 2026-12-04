@@ -786,3 +786,135 @@
     font-size: 0.82rem;
   }
 }
+
+/* ---------- Conta: segurança e histórico ---------- */
+
+.account-tabs {
+  flex-wrap: wrap;
+}
+
+.account-tab {
+  min-width: 72px;
+}
+
+.account-security {
+  display: grid;
+  gap: 16px;
+}
+
+.account-section-title {
+  margin: 0;
+  color: var(--navy);
+  font-family: var(--font-title);
+  font-size: 0.86rem;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.account-section-title.is-danger {
+  color: #c5122f;
+}
+
+.account-section-help {
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: 0.78rem;
+  line-height: 1.45;
+}
+
+.account-security-status {
+  margin: 0;
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: rgba(206, 17, 38, 0.12);
+  color: #a50e22;
+  font-size: 0.78rem;
+  font-weight: 800;
+}
+
+.account-security-status.is-verified {
+  background: rgba(25, 135, 84, 0.14);
+  color: #146c43;
+}
+
+.account-danger-zone {
+  margin-top: 4px;
+  padding-top: 14px;
+  border-top: 2px dashed rgba(197, 18, 47, 0.24);
+}
+
+.account-history-list {
+  display: grid;
+  gap: 8px;
+  max-height: 260px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.account-history-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 2px solid rgba(16, 42, 67, 0.08);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.82);
+}
+
+.account-history-main {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+  min-width: 0;
+}
+
+.account-history-main strong {
+  color: var(--navy);
+  font-size: 0.84rem;
+  font-weight: 900;
+}
+
+.account-history-main span {
+  color: var(--ink-soft);
+  font-size: 0.7rem;
+  font-weight: 700;
+}
+
+.account-history-result {
+  flex: 0 0 auto;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 0.62rem;
+  font-weight: 900;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.account-history-result.is-won {
+  background: rgba(25, 135, 84, 0.16);
+  color: #146c43;
+}
+
+.account-history-result.is-lost {
+  background: rgba(197, 18, 47, 0.14);
+  color: #a50e22;
+}
+
+.account-history-score {
+  flex: 0 0 auto;
+  color: var(--navy);
+  font-family: var(--font-title);
+  font-size: 0.8rem;
+  font-weight: 900;
+}
+
+.account-history-empty {
+  margin: 0;
+  padding: 14px;
+  border-radius: 12px;
+  background: rgba(16, 42, 67, 0.05);
+  color: var(--ink-soft);
+  font-size: 0.8rem;
+  text-align: center;
+}

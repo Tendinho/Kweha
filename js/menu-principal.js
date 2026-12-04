@@ -124,8 +124,24 @@ document.addEventListener('DOMContentLoaded', function () {
     statsTab.setAttribute('aria-selected', 'false');
     statsTab.textContent = tr('menu.statsTab');
 
+    const securityTab = document.createElement('button');
+    securityTab.type = 'button';
+    securityTab.className = 'account-tab';
+    securityTab.setAttribute('role', 'tab');
+    securityTab.setAttribute('aria-selected', 'false');
+    securityTab.textContent = tr('menu.securityTab');
+
+    const historyTab = document.createElement('button');
+    historyTab.type = 'button';
+    historyTab.className = 'account-tab';
+    historyTab.setAttribute('role', 'tab');
+    historyTab.setAttribute('aria-selected', 'false');
+    historyTab.textContent = tr('menu.historyTab');
+
     tabs.appendChild(profileTab);
     tabs.appendChild(statsTab);
+    tabs.appendChild(securityTab);
+    tabs.appendChild(historyTab);
 
     const panes = document.createElement('div');
     panes.className = 'account-panes';
@@ -189,8 +205,334 @@ document.addEventListener('DOMContentLoaded', function () {
       statsPane.appendChild(stat);
     });
 
+    const securityPane = document.createElement('div');
+    securityPane.className = 'account-pane account-security';
+    securityPane.setAttribute('role', 'tabpanel');
+    securityPane.hidden = true;
+
+    const historyPane = document.createElement('div');
+    historyPane.className = 'account-pane account-history-pane';
+    historyPane.setAttribute('role', 'tabpanel');
+    historyPane.hidden = true;
+
+    function makeInput(type, autocomplete, minLength) {
+      const input = document.createElement('input');
+      input.className = 'input';
+      input.type = type;
+      input.autocomplete = autocomplete || 'off';
+      if (minLength) input.minLength = minLength;
+      input.required = true;
+      return input;
+    }
+
+    function makeField(labelText, input) {
+      const label = document.createElement('label');
+      label.className = 'account-field';
+      label.textContent = labelText;
+      label.appendChild(input);
+      return label;
+    }
+
+    function makeSectionTitle(text, danger) {
+      const heading = document.createElement('h3');
+      heading.className = 'account-section-title';
+      if (danger) heading.classList.add('is-danger');
+      heading.textContent = text;
+      return heading;
+    }
+
+    const securityFeedback = document.createElement('p');
+    securityFeedback.className = 'account-feedback';
+    securityFeedback.setAttribute('aria-live', 'polite');
+
+    const emailStatus = document.createElement('p');
+    emailStatus.className = 'account-security-status';
+
+    function refreshEmailStatus() {
+      emailStatus.textContent = user.email
+        ? user.emailVerified
+          ? tr('menu.emailStatusVerified')
+          : tr('menu.emailStatusUnverified')
+        : tr('menu.emailStatusUnverified');
+      emailStatus.classList.toggle('is-verified', Boolean(user.emailVerified));
+    }
+
+    refreshEmailStatus();
+    securityPane.appendChild(emailStatus);
+
+    if (user.email && !user.emailVerified) {
+      const resendBtn = document.createElement('button');
+      resendBtn.type = 'button';
+      resendBtn.className = 'btn btn-secondary btn-sm';
+      resendBtn.textContent = tr('menu.resendVerification');
+
+      resendBtn.addEventListener('click', async function () {
+        playButtonSound();
+        resendBtn.disabled = true;
+        securityFeedback.textContent = '';
+        securityFeedback.classList.remove('is-error');
+
+        try {
+          await auth.resendVerification();
+          securityFeedback.textContent = tr('menu.verificationSent');
+        } catch (error) {
+          securityFeedback.textContent = error.message || tr('menu.saveFailed');
+          securityFeedback.classList.add('is-error');
+        } finally {
+          resendBtn.disabled = false;
+        }
+      });
+
+      securityPane.appendChild(resendBtn);
+    }
+
+    const passwordForm = document.createElement('form');
+    passwordForm.className = 'account-form';
+    passwordForm.appendChild(makeSectionTitle(tr('menu.changePasswordTitle')));
+
+    const currentPasswordInput = makeInput('password', 'current-password', 6);
+    const newPasswordInput = makeInput('password', 'new-password', 6);
+    passwordForm.appendChild(makeField(tr('menu.currentPassword'), currentPasswordInput));
+    passwordForm.appendChild(makeField(tr('menu.newPassword'), newPasswordInput));
+
+    const passwordSubmit = document.createElement('button');
+    passwordSubmit.type = 'submit';
+    passwordSubmit.className = 'btn btn-primary btn-sm';
+    passwordSubmit.textContent = tr('menu.changePasswordBtn');
+    passwordForm.appendChild(passwordSubmit);
+
+    passwordForm.addEventListener('submit', async function (event) {
+      event.preventDefault();
+      playButtonSound();
+      securityFeedback.textContent = '';
+      securityFeedback.classList.remove('is-error');
+
+      if (newPasswordInput.value.length < 6) {
+        securityFeedback.textContent = tr('login.passwordTooShort');
+        securityFeedback.classList.add('is-error');
+        return;
+      }
+
+      passwordSubmit.disabled = true;
+
+      try {
+        await auth.changePassword(currentPasswordInput.value, newPasswordInput.value);
+        currentPasswordInput.value = '';
+        newPasswordInput.value = '';
+        securityFeedback.textContent = tr('menu.passwordChanged');
+      } catch (error) {
+        securityFeedback.textContent = error.message || tr('menu.saveFailed');
+        securityFeedback.classList.add('is-error');
+      } finally {
+        passwordSubmit.disabled = false;
+      }
+    });
+
+    securityPane.appendChild(passwordForm);
+
+    const emailForm = document.createElement('form');
+    emailForm.className = 'account-form';
+    emailForm.appendChild(makeSectionTitle(tr('menu.changeEmailTitle')));
+
+    const newEmailInput = makeInput('email', 'email');
+    newEmailInput.value = user.email || '';
+    const emailPasswordInput = makeInput('password', 'current-password', 6);
+    emailForm.appendChild(makeField(tr('menu.newEmail'), newEmailInput));
+    emailForm.appendChild(makeField(tr('menu.currentPassword'), emailPasswordInput));
+
+    const emailSubmit = document.createElement('button');
+    emailSubmit.type = 'submit';
+    emailSubmit.className = 'btn btn-primary btn-sm';
+    emailSubmit.textContent = tr('menu.changeEmailBtn');
+    emailForm.appendChild(emailSubmit);
+
+    emailForm.addEventListener('submit', async function (event) {
+      event.preventDefault();
+      playButtonSound();
+      securityFeedback.textContent = '';
+      securityFeedback.classList.remove('is-error');
+      emailSubmit.disabled = true;
+
+      try {
+        const updated = await auth.changeEmail(newEmailInput.value.trim(), emailPasswordInput.value);
+        user.email = updated.email;
+        user.emailVerified = updated.emailVerified;
+        meta.textContent = user.email || auth.providerLabel(user.provider);
+        emailPasswordInput.value = '';
+        refreshEmailStatus();
+        securityFeedback.textContent = tr('menu.emailChanged');
+      } catch (error) {
+        securityFeedback.textContent = error.message || tr('menu.saveFailed');
+        securityFeedback.classList.add('is-error');
+      } finally {
+        emailSubmit.disabled = false;
+      }
+    });
+
+    securityPane.appendChild(emailForm);
+
+    const logoutAllBtn = document.createElement('button');
+    logoutAllBtn.type = 'button';
+    logoutAllBtn.className = 'btn btn-secondary btn-sm';
+    logoutAllBtn.textContent = tr('menu.logoutAll');
+
+    logoutAllBtn.addEventListener('click', async function () {
+      playButtonSound();
+      logoutAllBtn.disabled = true;
+
+      try {
+        await auth.logoutAll();
+        localStorage.removeItem('onlinePlayerName');
+        renderUser();
+        close();
+      } catch (error) {
+        securityFeedback.textContent = error.message || tr('menu.saveFailed');
+        securityFeedback.classList.add('is-error');
+        logoutAllBtn.disabled = false;
+      }
+    });
+
+    securityPane.appendChild(logoutAllBtn);
+
+    const deleteForm = document.createElement('form');
+    deleteForm.className = 'account-form account-danger-zone';
+    deleteForm.appendChild(makeSectionTitle(tr('menu.deleteAccountTitle'), true));
+
+    const deleteHelp = document.createElement('p');
+    deleteHelp.className = 'account-section-help';
+    deleteHelp.textContent = tr('menu.deleteAccountHelp');
+    deleteForm.appendChild(deleteHelp);
+
+    const isLocalAccount = user.provider === 'local';
+    const deleteInput = makeInput(
+      isLocalAccount ? 'password' : 'text',
+      isLocalAccount ? 'current-password' : 'off'
+    );
+    deleteInput.placeholder = isLocalAccount
+      ? tr('menu.currentPassword')
+      : tr('menu.deleteConfirmWord');
+    deleteForm.appendChild(
+      makeField(
+        isLocalAccount ? tr('menu.currentPassword') : tr('menu.deleteConfirmWord'),
+        deleteInput
+      )
+    );
+
+    const deleteSubmit = document.createElement('button');
+    deleteSubmit.type = 'submit';
+    deleteSubmit.className = 'btn btn-danger btn-sm';
+    deleteSubmit.textContent = tr('menu.deleteAccountBtn');
+    deleteForm.appendChild(deleteSubmit);
+
+    deleteForm.addEventListener('submit', async function (event) {
+      event.preventDefault();
+      playButtonSound();
+
+      if (!window.confirm(tr('menu.deleteAccountConfirm'))) return;
+
+      securityFeedback.textContent = '';
+      securityFeedback.classList.remove('is-error');
+      deleteSubmit.disabled = true;
+
+      try {
+        await auth.deleteAccount(
+          isLocalAccount ? { password: deleteInput.value } : { confirm: deleteInput.value }
+        );
+        localStorage.removeItem('onlinePlayerName');
+        securityFeedback.textContent = tr('menu.deleteAccountDone');
+        renderUser();
+        window.setTimeout(close, 600);
+      } catch (error) {
+        securityFeedback.textContent = error.message || tr('menu.saveFailed');
+        securityFeedback.classList.add('is-error');
+        deleteSubmit.disabled = false;
+      }
+    });
+
+    securityPane.appendChild(deleteForm);
+    securityPane.appendChild(securityFeedback);
+
+    const historyFeedback = document.createElement('p');
+    historyFeedback.className = 'account-feedback';
+    historyFeedback.setAttribute('aria-live', 'polite');
+
+    const historyList = document.createElement('div');
+    historyList.className = 'account-history-list';
+
+    let historyLoaded = false;
+
+    function historyModeLabel(mode) {
+      if (mode === 'online') return tr('menu.historyModeOnline');
+      if (mode === 'local') return tr('menu.historyModeLocal');
+      return tr('menu.historyModeComputer');
+    }
+
+    function renderHistory(entries) {
+      historyList.innerHTML = '';
+
+      if (!entries.length) {
+        const empty = document.createElement('p');
+        empty.className = 'account-history-empty';
+        empty.textContent = tr('menu.historyEmpty');
+        historyList.appendChild(empty);
+        return;
+      }
+
+      entries.forEach(function (entry) {
+        const item = document.createElement('div');
+        item.className = 'account-history-item';
+
+        const main = document.createElement('div');
+        main.className = 'account-history-main';
+
+        const mode = document.createElement('strong');
+        mode.textContent = historyModeLabel(entry.mode);
+
+        const date = document.createElement('span');
+        const created = new Date(Number(entry.createdAt) || Date.now());
+        date.textContent = created.toLocaleDateString();
+
+        main.appendChild(mode);
+        main.appendChild(date);
+
+        const result = document.createElement('span');
+        result.className = 'account-history-result ' + (entry.won ? 'is-won' : 'is-lost');
+        result.textContent = entry.won ? tr('menu.historyWon') : tr('menu.historyLost');
+
+        const score = document.createElement('span');
+        score.className = 'account-history-score';
+        score.textContent = String(Number(entry.score) || 0) + ' pts';
+
+        item.appendChild(main);
+        item.appendChild(result);
+        item.appendChild(score);
+        historyList.appendChild(item);
+      });
+    }
+
+    async function loadHistory() {
+      if (historyLoaded) return;
+      historyLoaded = true;
+      historyFeedback.textContent = '';
+      historyFeedback.classList.remove('is-error');
+
+      try {
+        const entries = await auth.getHistory();
+        renderHistory(Array.isArray(entries) ? entries : []);
+      } catch (error) {
+        historyLoaded = false;
+        historyFeedback.textContent = error.message || tr('menu.historyLoadError');
+        historyFeedback.classList.add('is-error');
+      }
+    }
+
+    historyPane.appendChild(historyList);
+    historyPane.appendChild(historyFeedback);
+
     panes.appendChild(profilePane);
     panes.appendChild(statsPane);
+    panes.appendChild(securityPane);
+    panes.appendChild(historyPane);
 
     const actions = document.createElement('div');
     actions.className = 'account-actions';
@@ -240,24 +582,31 @@ document.addEventListener('DOMContentLoaded', function () {
       }
     };
 
+    const tabMap = [
+      { name: 'profile', button: profileTab, pane: profilePane },
+      { name: 'stats', button: statsTab, pane: statsPane },
+      { name: 'security', button: securityTab, pane: securityPane },
+      { name: 'history', button: historyTab, pane: historyPane }
+    ];
+
     function setTab(activeTab) {
-      const profileActive = activeTab === 'profile';
-      profileTab.classList.toggle('is-active', profileActive);
-      statsTab.classList.toggle('is-active', !profileActive);
-      profileTab.setAttribute('aria-selected', String(profileActive));
-      statsTab.setAttribute('aria-selected', String(!profileActive));
-      profilePane.hidden = !profileActive;
-      statsPane.hidden = profileActive;
+      tabMap.forEach(function (entry) {
+        const active = entry.name === activeTab;
+        entry.button.classList.toggle('is-active', active);
+        entry.button.setAttribute('aria-selected', String(active));
+        entry.pane.hidden = !active;
+      });
+
+      if (activeTab === 'history') {
+        loadHistory();
+      }
     }
 
-    profileTab.addEventListener('click', function () {
-      playButtonSound();
-      setTab('profile');
-    });
-
-    statsTab.addEventListener('click', function () {
-      playButtonSound();
-      setTab('stats');
+    tabMap.forEach(function (entry) {
+      entry.button.addEventListener('click', function () {
+        playButtonSound();
+        setTab(entry.name);
+      });
     });
 
     profileForm.addEventListener('submit', async function (event) {

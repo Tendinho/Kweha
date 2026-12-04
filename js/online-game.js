@@ -8,13 +8,15 @@ document.addEventListener('DOMContentLoaded', function () {
   const PEER_PREFIX = 'stopgame-';
   const PEER_JS = '/assets/vendor/peerjs.min.js';
   const PEER_JS_CDN = 'https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js';
-  const ROUND_TIME = 120;
+  const TIME_OPTIONS = [60, 90, 120, 180];
+  const storedRoundTime = Number(localStorage.getItem('roundTime'));
+  const ROUND_TIME = TIME_OPTIONS.includes(storedRoundTime) ? storedRoundTime : 120;
   const VOTE_TIME = 30;
   const STOP_GRACE_MS = 1200;
   const ROUND_OPTIONS = [3, 5, 10, 15];
   let maxRounds = readMaxRounds();
   const MAX_PLAYERS = 10;
-  const LETTERS = 'ABCDEFGHIJLMNOPQRSTUVXZ';
+  const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
   const ALLOWED_CATEGORIES = [
     'name',
     'country',
@@ -145,6 +147,8 @@ document.addEventListener('DOMContentLoaded', function () {
   let peer = null;
   let conn = null;
   const hostConns = new Map();
+  const spectators = new Map();
+  let isSpectator = false;
   let roomCode = savedRoomCode;
   const resumingRoom = savedRoomCode.length === 5;
   let codeCommitted = resumingRoom;
@@ -153,6 +157,7 @@ document.addEventListener('DOMContentLoaded', function () {
   let leaving = false;
   let gameOver = false;
   let gameRecorded = false;
+  let gameClientId = 'g-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8);
   let lobbyStarted = false;
   let tournamentMode = normalizeTournamentMode(localStorage.getItem('onlineTournamentMode') || 'casual');
   let tournament = null;
@@ -171,7 +176,6 @@ document.addEventListener('DOMContentLoaded', function () {
   let penalties = {};
   let submitted = new Set();
   let progressByPlayer = {};
-  let readyPlayers = new Set();
   let roundModal = null;
   let votingActive = false;
   let votesByPlayer = {};
@@ -358,6 +362,7 @@ document.addEventListener('DOMContentLoaded', function () {
   }
 
   function isTournamentActivePlayer() {
+    if (isSpectator) return false;
     return !tournament || !tournament.current || isMatchParticipant(myId);
   }
 
@@ -501,6 +506,15 @@ document.addEventListener('DOMContentLoaded', function () {
         matchNumber: tournament.current.matchNumber
       } : null,
       standings: tournamentStandings(),
+      eliminated: Array.isArray(tournament.eliminated)
+        ? tournament.eliminated.map(function (item) {
+            return {
+              id: String(item.id || ''),
+              name: playerNameById(item.id),
+              stage: String(item.stage || '')
+            };
+          })
+        : [],
       champion: tournament.champion,
       finished: Boolean(tournament.finished),
       matchNumber: tournament.matchNumber
@@ -538,6 +552,15 @@ document.addEventListener('DOMContentLoaded', function () {
         matchNumber: Number(info.current.matchNumber) || 0
       } : null,
       standings: standings,
+      eliminated: Array.isArray(info.eliminated)
+        ? info.eliminated.map(function (item) {
+            return {
+              id: String(item && item.id ? item.id : ''),
+              name: String(item && item.name ? item.name : ''),
+              stage: String(item && item.stage ? item.stage : '')
+            };
+          })
+        : [],
       champion: info.champion || null,
       finished: Boolean(info.finished),
       matchNumber: Number(info.matchNumber) || 0
@@ -647,12 +670,19 @@ document.addEventListener('DOMContentLoaded', function () {
 
     if (tied.length > 1 && !tournament.leagueTiebreakDone) {
       tournament.leagueTiebreakDone = true;
-      tournament.queue.push({
-        p1: tied[0].id,
-        p2: tied[1].id,
-        stage: 'online.stageTiebreak',
-        tie: false
-      });
+
+      // Com três ou mais jogadores empatados, joga-se um mini-torneio
+      // todos-contra-todos entre eles em vez de escolher apenas dois.
+      for (let i = 0; i < tied.length; i += 1) {
+        for (let j = i + 1; j < tied.length; j += 1) {
+          tournament.queue.push({
+            p1: tied[i].id,
+            p2: tied[j].id,
+            stage: 'online.stageTiebreak',
+            tie: false
+          });
+        }
+      }
       return;
     }
 
@@ -861,7 +891,6 @@ document.addEventListener('DOMContentLoaded', function () {
 
     if (!isHost) return;
 
-    readyPlayers.add(myId);
 
     if (payload && payload.tournament && payload.tournament.final) {
       broadcastGameOver(buildTournamentResults());
@@ -926,6 +955,38 @@ document.addEventListener('DOMContentLoaded', function () {
     });
 
     wrap.appendChild(list);
+
+    const eliminated = Array.isArray(info.eliminated) ? info.eliminated : [];
+
+    if (eliminated.length > 0) {
+      const eliminatedTitle = document.createElement('p');
+      eliminatedTitle.className = 'tournament-summary-title tournament-eliminated-title';
+      eliminatedTitle.textContent = tr('online.eliminatedTitle');
+      wrap.appendChild(eliminatedTitle);
+
+      const eliminatedList = document.createElement('ul');
+      eliminatedList.className = 'tournament-standings-list tournament-eliminated-list';
+
+      eliminated.forEach(function (item) {
+        const li = document.createElement('li');
+        const left = document.createElement('span');
+        left.textContent = item.name || tr('common.player');
+
+        const right = document.createElement('strong');
+        right.textContent = item.stage
+          ? item.stage.startsWith('online.')
+            ? tr(item.stage)
+            : item.stage
+          : '—';
+
+        li.appendChild(left);
+        li.appendChild(right);
+        eliminatedList.appendChild(li);
+      });
+
+      wrap.appendChild(eliminatedList);
+    }
+
     return wrap;
   }
 
@@ -1177,10 +1238,6 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     return true;
-  }
-
-  function updateMatchCodeFromRoom() {
-    updateMatchCode();
   }
 
   function setupOverlay() {
@@ -2571,10 +2628,6 @@ document.addEventListener('DOMContentLoaded', function () {
         playSound('stop');
         break;
 
-      case 'ready':
-        readyPlayers.add(connection.peer);
-        break;
-
       case 'progress':
         progressByPlayer[connection.peer] = clampProgress(message.filled);
         broadcastProgress();
@@ -2583,8 +2636,14 @@ document.addEventListener('DOMContentLoaded', function () {
       case 'surrender':
         if (tournament && tournament.current && isMatchParticipant(connection.peer)) {
           forfeitTournamentMatch(connection.peer);
+          markPlayerOffline(connection.peer);
+          break;
         }
-        markPlayerOffline(connection.peer);
+
+        // Desistência casual: o jogador sai já da partida. Se restar apenas
+        // um jogador, a vitória é atribuída imediatamente.
+        hostConns.delete(connection.peer);
+        removePlayer(connection.peer, true);
         break;
 
       case 'votes':
@@ -2664,6 +2723,7 @@ document.addEventListener('DOMContentLoaded', function () {
     switch (message.type) {
       case 'welcome':
         myId = String(message.you || 'guest');
+        isSpectator = Boolean(message.spectator);
         players = sanitizePlayers(message.players);
         categories = sanitizeCategories(message.categories);
         maxRounds = sanitizeMaxRounds(message.maxRounds, maxRounds);
@@ -2684,6 +2744,17 @@ document.addEventListener('DOMContentLoaded', function () {
           lobbyStarted = true;
           hideOverlay();
           if (liveProgress) liveProgress.classList.remove('hidden');
+        }
+        if (isSpectator) {
+          enableInputs(false);
+          if (submitBtn) submitBtn.classList.add('hidden');
+          if (surrenderBtn) surrenderBtn.classList.add('hidden');
+          document.body.classList.add('is-spectator');
+          showConnectionNotice(
+            tr('online.spectatorTitle'),
+            tr('online.spectatorMessage'),
+            { hideContinue: true, hideLeave: true, autoHide: 6000 }
+          );
         }
         break;
 
@@ -2814,7 +2885,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
       case 'timeUp':
         if (roundActive && !submitted.has(myId)) {
-          submitMyAnswers(true);
+          submitMyAnswers(true, true);
         }
         break;
 
@@ -2866,6 +2937,12 @@ document.addEventListener('DOMContentLoaded', function () {
       case 'started':
         showLobbyError(tr('online.gameStarted'));
         break;
+
+      case 'kicked':
+        leaving = true;
+        window.alert(tr('online.kicked'));
+        leaveOnline();
+        break;
     }
   }
 
@@ -2898,7 +2975,7 @@ document.addEventListener('DOMContentLoaded', function () {
       return;
     }
 
-    if (lobbyStarted || gameOver) {
+    if (gameOver) {
       hostConns.delete(connection.peer);
       safeSend(connection, { type: 'started' });
       window.setTimeout(function () {
@@ -2908,6 +2985,27 @@ document.addEventListener('DOMContentLoaded', function () {
           /* ignorar */
         }
       }, 200);
+      return;
+    }
+
+    if (lobbyStarted) {
+      // A partida já começou: entra como espectador (somente leitura).
+      hostConns.set(connection.peer, connection);
+      spectators.set(connection.peer, { name: name });
+      safeSend(connection, {
+        type: 'welcome',
+        you: connection.peer,
+        spectator: true,
+        players: publicPlayers(),
+        categories: categories,
+        maxRounds: maxRounds,
+        lobbyStarted: true,
+        tournamentMode: tournamentMode,
+        tournament: tournamentGuestInfo(),
+        tournamentState: tournament ? JSON.parse(JSON.stringify(tournament)) : null
+      });
+      sendStateTo(connection);
+      updateLobbyUI();
       return;
     }
 
@@ -3077,7 +3175,6 @@ document.addEventListener('DOMContentLoaded', function () {
     penalties = {};
     submitted = new Set();
     progressByPlayer = {};
-    readyPlayers = new Set();
     roundActive = true;
     lastRoundPayload = null;
     votingActive = false;
@@ -3167,7 +3264,7 @@ document.addEventListener('DOMContentLoaded', function () {
     if (!roundActive) return;
 
     if (!submitted.has(myId)) {
-      submitMyAnswers(true);
+      submitMyAnswers(true, true);
     }
 
     if (isHost) {
@@ -3213,7 +3310,7 @@ document.addEventListener('DOMContentLoaded', function () {
       input.type = 'text';
       input.name = 'answer-' + category;
       input.dataset.category = category;
-      input.maxLength = 40;
+      input.maxLength = 80;
       input.autocomplete = 'off';
       input.autocorrect = 'off';
       input.autocapitalize = 'none';
@@ -3400,6 +3497,8 @@ document.addEventListener('DOMContentLoaded', function () {
   }
 
   function sendMyProgress() {
+    if (isSpectator) return;
+
     const filled = countMyFilled();
 
     if (isHost) {
@@ -3463,7 +3562,7 @@ document.addEventListener('DOMContentLoaded', function () {
     send({ type: 'draft', answers: readAnswersFromInputs() });
   }
 
-  function submitMyAnswers(autoSubmit) {
+  function submitMyAnswers(autoSubmit, timedOut) {
     if (!roundActive || submitted.has(myId) || !isTournamentActivePlayer()) return;
 
     const inputs = categoryInputs.querySelectorAll('input');
@@ -3484,6 +3583,9 @@ document.addEventListener('DOMContentLoaded', function () {
 
         penalty = 5;
       }
+    } else if (timedOut) {
+      // O tempo esgotou sem resposta: aplica a mesma penalização do STOP manual.
+      penalty = 5;
     }
 
     submitted.add(myId);
@@ -3607,6 +3709,14 @@ document.addEventListener('DOMContentLoaded', function () {
 
   function beginVoting(message) {
     if (gameOver) return;
+
+    if (isSpectator) {
+      roundActive = false;
+      votingActive = false;
+      clearInterval(timerInterval);
+      updateRoundPill();
+      return;
+    }
 
     const nextRound = Number(message.round);
 
@@ -4245,7 +4355,7 @@ document.addEventListener('DOMContentLoaded', function () {
   }
 
   function submitVotes() {
-    if (!votingActive || votesSubmitted) return;
+    if (isSpectator || !votingActive || votesSubmitted) return;
 
     const votes = {};
     Object.keys(myVoteSelections).forEach(function (playerId) {
@@ -4280,27 +4390,23 @@ document.addEventListener('DOMContentLoaded', function () {
 
   function handleNextRound() {
     closeRoundModal();
-    readyPlayers.add(myId);
 
     if (isHost) {
       startNextRound();
       return;
     }
 
-    send({ type: 'ready' });
     showWaitingOverlay(tr('online.waitingNextRound'));
   }
 
   function handleFinalContinue() {
     closeRoundModal();
-    readyPlayers.add(myId);
 
     if (isHost) {
       broadcastGameOver(buildResults());
       return;
     }
 
-    send({ type: 'ready' });
     showWaitingOverlay(tr('online.waitingHostResult'));
   }
 
@@ -4450,6 +4556,12 @@ document.addEventListener('DOMContentLoaded', function () {
   }
 
   function handlePeerLeave(id, reason) {
+    if (spectators.has(id)) {
+      spectators.delete(id);
+      updateLobbyUI();
+      return;
+    }
+
     if (reason === 'replaced') {
       if (!lobbyStarted) {
         removePlayer(id, false);
@@ -4660,6 +4772,30 @@ document.addEventListener('DOMContentLoaded', function () {
     leaveOnline();
   }
 
+  function kickPlayer(id, name) {
+    if (!isHost || id === myId) return;
+
+    if (!window.confirm(tr('online.kickConfirm', { name: name }))) return;
+
+    const connection = hostConns.get(id);
+
+    if (connection) {
+      safeSend(connection, { type: 'kicked' });
+      hostConns.delete(id);
+      window.setTimeout(function () {
+        try {
+          connection.close();
+        } catch (error) {
+          /* ignorar */
+        }
+      }, 150);
+    }
+
+    spectators.delete(id);
+    removePlayer(id, true);
+    updateLobbyUI();
+  }
+
   function removePlayer(id, notify) {
     const removed = players.find(function (player) {
       return player.id === id;
@@ -4673,7 +4809,6 @@ document.addEventListener('DOMContentLoaded', function () {
       return player.id !== id;
     });
     submitted.delete(id);
-    readyPlayers.delete(id);
     delete answersByPlayer[id];
     delete penalties[id];
     delete progressByPlayer[id];
@@ -4987,14 +5122,34 @@ document.addEventListener('DOMContentLoaded', function () {
 
       item.appendChild(name);
       item.appendChild(badge);
+
+      if (isHost && player.id !== myId) {
+        const kickBtn = document.createElement('button');
+        kickBtn.type = 'button';
+        kickBtn.className = 'online-kick-btn';
+        kickBtn.textContent = '×';
+        kickBtn.title = tr('online.kickPlayer', { name: player.name });
+        kickBtn.setAttribute('aria-label', tr('online.kickPlayer', { name: player.name }));
+        kickBtn.addEventListener('click', function () {
+          kickPlayer(player.id, player.name);
+        });
+        item.appendChild(kickBtn);
+      }
+
       onlinePlayerList.appendChild(item);
     });
 
     if (onlinePlayersLabel) {
-      onlinePlayersLabel.textContent = tr('online.playersInRoom', {
+      let label = tr('online.playersInRoom', {
         count: players.length,
         max: MAX_PLAYERS
       });
+
+      if (spectators.size > 0) {
+        label += ' · ' + tr('online.spectatorsCount', { count: spectators.size });
+      }
+
+      onlinePlayersLabel.textContent = label;
     }
 
     updateChatAvailability();
@@ -5052,17 +5207,30 @@ document.addEventListener('DOMContentLoaded', function () {
       });
 
       if (mine && window.STOP_AUTH.getUser()) {
-        const bestScore = results.reduce(function (best, player) {
-          return Math.max(best, Number(player.score) || 0);
-        }, Number.NEGATIVE_INFINITY);
         const tournamentScore = tournament && tournament.standings && tournament.standings[mine.id]
           ? Number(tournament.standings[mine.id].points) || 0
           : null;
         const finalScore = tournamentScore === null ? mine.score : tournamentScore;
 
+        let won = false;
+
+        if (tournament && tournament.finished) {
+          won = tournament.champion === mine.id;
+        } else {
+          const bestScore = results.reduce(function (best, player) {
+            return Math.max(best, Number(player.score) || 0);
+          }, Number.NEGATIVE_INFINITY);
+          const topPlayers = results.filter(function (player) {
+            return (Number(player.score) || 0) === bestScore;
+          });
+          won = topPlayers.length === 1 && topPlayers[0].name === mine.name;
+        }
+
         window.STOP_AUTH.recordGame({
           score: finalScore,
-          won: finalScore >= bestScore
+          won: won,
+          mode: 'online',
+          clientId: gameClientId
         }).catch(function () {
           /* offline ou sessão expirada: o jogo continua normalmente */
         });
@@ -5251,24 +5419,6 @@ document.addEventListener('DOMContentLoaded', function () {
     hostPanel.classList.add('hidden');
     guestPanel.classList.remove('hidden');
     codeInput.value = roomCode || savedRoomCode;
-  }
-
-  function showDisconnected() {
-    guestConnected = false;
-    roundActive = false;
-    clearInterval(timerInterval);
-    clearTimeout(finishTimer);
-    closeRoundModal();
-    overlay.classList.remove('hidden');
-    overlayTitle.textContent = tr('online.connectionLost');
-    overlaySubtitle.textContent = tr('online.connectionLostSubtitle');
-    hostPanel.classList.add('hidden');
-    guestPanel.classList.add('hidden');
-    onlineLobby.classList.add('hidden');
-    statusEl.textContent = tr('online.cannotContinue');
-    statusEl.classList.add('is-error');
-    cancelBtn.classList.remove('hidden');
-    cancelBtn.textContent = tr('online.backToMenu');
   }
 
   function showWaitingOverlay(message) {

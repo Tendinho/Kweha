@@ -4,9 +4,12 @@
 
 document.addEventListener('DOMContentLoaded', function () {
   const ROUND_OPTIONS = [3, 5, 10, 15];
+  const TIME_OPTIONS = [60, 90, 120, 180];
+  const STATE_KEY = 'offlineGameState';
   const storedRounds = Number(localStorage.getItem('totalRounds'));
-  const MAX_ROUNDS = ROUND_OPTIONS.includes(storedRounds) ? storedRounds : 10;
-  const ROUND_TIME = 120;
+  let MAX_ROUNDS = ROUND_OPTIONS.includes(storedRounds) ? storedRounds : 10;
+  const storedTime = Number(localStorage.getItem('roundTime'));
+  const ROUND_TIME = TIME_OPTIONS.includes(storedTime) ? storedTime : 120;
   const ALLOWED_CATEGORIES = [
     'name', 'country', 'animal', 'fruit', 'color', 'object', 'city', 'food',
     'movie', 'anime', 'football', 'novela', 'series', 'sport', 'brand',
@@ -176,7 +179,7 @@ document.addEventListener('DOMContentLoaded', function () {
   let currentLetter = '';
   let timer = ROUND_TIME;
   let timerInterval = null;
-  const difficulty = ['easy', 'normal', 'hard'].includes(localStorage.getItem('computerDifficulty'))
+  let difficulty = ['easy', 'normal', 'hard'].includes(localStorage.getItem('computerDifficulty'))
     ? localStorage.getItem('computerDifficulty')
     : 'normal';
   let players = [];
@@ -188,24 +191,163 @@ document.addEventListener('DOMContentLoaded', function () {
   let answerLocked = false;
   let stopPenalty = 0;
   let gameRecorded = false;
+  let gameClientId = 'g-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8);
   let typingTimer = null;
 
   initGame();
 
   function initGame() {
+    const savedState = loadOfflineState();
+
+    if (savedState) {
+      const resume = window.confirm(
+        tr('game.resumeMessage', { round: savedState.currentRound })
+      );
+
+      if (resume) {
+        resumeGame(savedState);
+        return;
+      }
+
+      localStorage.removeItem(STATE_KEY);
+    }
+
     const savedCategories = loadSelectedCategories();
     if (savedCategories.length >= 2) {
       selectedCategories = savedCategories;
     }
 
     players = [
-      { name: tr('common.you'), score: 0, answers: {} },
+      { name: readPlayerName() || tr('common.you'), score: 0, answers: {} },
       { name: tr('game.computer'), score: 0, answers: {}, isComputer: true }
     ];
 
     setupCategories();
     setupInputs();
     startGame();
+  }
+
+  function readPlayerName() {
+    try {
+      const user = JSON.parse(localStorage.getItem('stopUser') || 'null');
+      if (user && user.name) return String(user.name).trim().slice(0, 18);
+    } catch (error) {
+      /* usa o nome local abaixo */
+    }
+
+    const stored = localStorage.getItem('userName');
+    if (stored && stored !== 'CONVIDADO') return stored.trim().slice(0, 18);
+
+    return '';
+  }
+
+  function loadOfflineState() {
+    try {
+      const raw = localStorage.getItem(STATE_KEY);
+      if (!raw) return null;
+
+      const state = JSON.parse(raw);
+      if (!state || !Array.isArray(state.players) || state.players.length < 2) {
+        return null;
+      }
+
+      if (!Array.isArray(state.selectedCategories) || state.selectedCategories.length < 2) {
+        return null;
+      }
+
+      const round = Number(state.currentRound);
+      const maxRounds = Number(state.maxRounds);
+      if (!Number.isFinite(round) || round < 1 || !Number.isFinite(maxRounds) || round > maxRounds) {
+        return null;
+      }
+
+      if (!state.letter || !/^[A-Z]$/.test(String(state.letter))) return null;
+
+      return state;
+    } catch (error) {
+      return null;
+    }
+  }
+
+  function resumeGame(state) {
+    selectedCategories = state.selectedCategories.filter(function (category) {
+      return ALLOWED_CATEGORIES.includes(category);
+    });
+    if (selectedCategories.length < 2) {
+      selectedCategories = ['name', 'country'];
+    }
+
+    MAX_ROUNDS = ROUND_OPTIONS.includes(Number(state.maxRounds))
+      ? Number(state.maxRounds)
+      : MAX_ROUNDS;
+
+    players = state.players.map(function (player, index) {
+      return {
+        name: String(player && player.name ? player.name : index === 1 ? tr('game.computer') : tr('common.you')),
+        score: Number(player && player.score) || 0,
+        answers: {},
+        isComputer: Boolean(player && player.isComputer) || index === 1
+      };
+    });
+
+    if (!players[1].isComputer) {
+      players[1].isComputer = true;
+      players[1].name = tr('game.computer');
+    }
+
+    currentRound = Math.max(0, Number(state.currentRound) - 1);
+    usedLetters = Array.isArray(state.usedLetters)
+      ? state.usedLetters.filter(function (letter) { return /^[A-Z]$/.test(letter); })
+      : [];
+    currentLetter = String(state.letter);
+    computerAnswers = state.computerAnswers && typeof state.computerAnswers === 'object'
+      ? state.computerAnswers
+      : {};
+    if (['easy', 'normal', 'hard'].includes(state.difficulty)) {
+      difficulty = state.difficulty;
+    }
+
+    gameActive = true;
+    gameRecorded = false;
+    answerLocked = false;
+    stopPenalty = 0;
+    currentPlayerIndex = 0;
+
+    setupCategories();
+    setupInputs();
+    updateRoundPill();
+    updateScoreboard();
+    currentLetterDisplay.textContent = currentLetter;
+    currentLetterDisplay.classList.remove('is-dealing');
+    void currentLetterDisplay.offsetWidth;
+    currentLetterDisplay.classList.add('is-dealing');
+    startTurn();
+  }
+
+  function saveOfflineState() {
+    if (!gameActive) return;
+
+    try {
+      localStorage.setItem(
+        STATE_KEY,
+        JSON.stringify({
+          selectedCategories: selectedCategories,
+          players: players,
+          currentRound: currentRound,
+          usedLetters: usedLetters,
+          letter: currentLetter,
+          computerAnswers: computerAnswers,
+          maxRounds: MAX_ROUNDS,
+          difficulty: difficulty
+        })
+      );
+    } catch (error) {
+      /* armazenamento indisponível */
+    }
+  }
+
+  function clearOfflineState() {
+    localStorage.removeItem(STATE_KEY);
   }
 
   function loadSelectedCategories() {
@@ -236,7 +378,7 @@ document.addEventListener('DOMContentLoaded', function () {
       input.type = 'text';
       input.name = 'answer-' + category;
       input.dataset.category = category;
-      input.maxLength = 40;
+      input.maxLength = 80;
       input.autocomplete = 'off';
       input.autocorrect = 'off';
       input.autocapitalize = 'none';
@@ -415,13 +557,14 @@ document.addEventListener('DOMContentLoaded', function () {
     resetInputs();
     pickLetter();
     generateComputerAnswers();
+    saveOfflineState();
     updateRoundPill();
     updateScoreboard();
     startTurn();
   }
 
   function pickLetter() {
-    const letters = 'ABCDEFGHIJLMNOPQRSTUVXZ';
+    const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
 
     if (usedLetters.length >= letters.length) {
       usedLetters = [];
@@ -630,21 +773,17 @@ document.addEventListener('DOMContentLoaded', function () {
     const normalized = normalize(answer);
     if (!normalized) return false;
 
-    // Nomes são abertos: qualquer nome que comece pela letra serve.
+    // Os dicionários servem para o computador e para sugestões. A validação
+    // offline aceita qualquer resposta plausível: validar apenas contra a
+    // lista rejeitava palavras reais que não estavam no dicionário.
     if (category === 'name') return normalized.length >= 1;
 
-    const categoryDictionaries = getCategoryDictionaries(category);
+    if (!/^[a-z0-9]+(?:[ '\-][a-z0-9]+)*$/.test(normalized)) return false;
 
-    if (!categoryDictionaries.length) {
-      if (category === 'profession') return normalized.length >= 3;
-      return normalized.length >= 2;
-    }
+    const minimum = category === 'profession' ? 3 : 2;
+    if (normalized.replace(/[^a-z0-9]/g, '').length < minimum) return false;
 
-    return categoryDictionaries.some(function (dictionary) {
-      return dictionary.some(function (word) {
-        return sameAnswer(category, answer, word);
-      });
-    });
+    return true;
   }
 
   function calculateScoresVsComputer(playerAnswers, validAnswers) {
@@ -654,15 +793,24 @@ document.addEventListener('DOMContentLoaded', function () {
     selectedCategories.forEach((category) => {
       const playerAnswer = playerAnswers[category] || '';
       const computerAnswer = computerAnswers[category];
-      const computerHasAnswer = Boolean(computerAnswer && computerAnswer !== 'N/A');
+      const playerHasAnswer = Boolean(validAnswers[category]);
+      const computerHasAnswer = Boolean(
+        computerAnswer &&
+        computerAnswer !== 'N/A' &&
+        startsWithLetter(computerAnswer)
+      );
 
-      if (!validAnswers[category]) {
-        if (computerHasAnswer) computerPoints += 20;
+      // Mesmas regras do online: resposta única vale 10, resposta repetida
+      // vale 5. Quem não responde simplesmente não pontua nesta categoria.
+      if (!playerHasAnswer && !computerHasAnswer) return;
+
+      if (!playerHasAnswer) {
+        if (computerHasAnswer) computerPoints += 10;
         return;
       }
 
       if (!computerHasAnswer) {
-        playerPoints += 20;
+        playerPoints += 10;
         return;
       }
 
@@ -988,17 +1136,24 @@ document.addEventListener('DOMContentLoaded', function () {
     gameActive = false;
 
     localStorage.setItem('gameResults', JSON.stringify(players));
+    clearOfflineState();
 
     const sorted = players.slice().sort((a, b) => b.score - a.score);
-    const winner = sorted[0];
-    const isComputerWinner = Boolean(winner && winner.isComputer);
+    const topScore = sorted.length ? sorted[0].score : 0;
+    const winners = sorted.filter(function (player) {
+      return player.score === topScore;
+    });
+    const isTie = winners.length > 1;
+    const playerWon = !isTie && Boolean(winners[0]) && !winners[0].isComputer;
 
     if (!gameRecorded && window.STOP_AUTH) {
       gameRecorded = true;
       if (window.STOP_AUTH.getUser()) {
         window.STOP_AUTH.recordGame({
           score: players[0].score,
-          won: !isComputerWinner
+          won: playerWon,
+          mode: 'computer',
+          clientId: gameClientId
         }).catch(function () {
           /* offline ou sessão expirada: o jogo continua normalmente */
         });

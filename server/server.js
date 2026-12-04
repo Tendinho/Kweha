@@ -39,8 +39,17 @@ const config = {
     clientId: process.env.GOOGLE_CLIENT_ID || '',
     clientSecret: process.env.GOOGLE_CLIENT_SECRET || '',
     redirectUri: process.env.GOOGLE_REDIRECT_URI || ''
-  }
+  },
+  mail: {
+    webhookUrl: process.env.MAIL_WEBHOOK_URL || '',
+    from: process.env.MAIL_FROM || 'Kweha <no-reply@kweha.local>'
+  },
+  debugTokens: process.env.AUTH_DEBUG_TOKENS === '1'
 };
+
+const RESET_TOKEN_TTL_MS = 60 * 60 * 1000;
+const VERIFY_TOKEN_TTL_MS = 24 * 60 * 60 * 1000;
+const HISTORY_LIMIT = 50;
 
 // Relay WebSocket alojado no próprio processo. Funciona atrás de proxies
 // (Render, Cloudflare, Caddy, etc.) e não depende de WebRTC/TURN, pelo que a
@@ -95,7 +104,25 @@ db.exec(`
 
   CREATE INDEX IF NOT EXISTS idx_sessions_expires
     ON sessions(expires_at);
+
+  CREATE TABLE IF NOT EXISTS game_history (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL,
+    client_id TEXT,
+    mode TEXT NOT NULL DEFAULT 'computer',
+    score INTEGER NOT NULL DEFAULT 0,
+    won INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL,
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+  );
+
+  CREATE INDEX IF NOT EXISTS idx_game_history_user
+    ON game_history(user_id, created_at DESC);
 `);
+
+db.exec(
+  'CREATE UNIQUE INDEX IF NOT EXISTS idx_game_history_client ON game_history(user_id, client_id) WHERE client_id IS NOT NULL'
+);
 
 const userColumns = new Set(
   db.prepare('PRAGMA table_info(users)').all().map((column) => column.name)
@@ -104,7 +131,12 @@ const userColumns = new Set(
 [
   ['games_played', 'INTEGER NOT NULL DEFAULT 0'],
   ['games_won', 'INTEGER NOT NULL DEFAULT 0'],
-  ['best_score', 'INTEGER NOT NULL DEFAULT 0']
+  ['best_score', 'INTEGER NOT NULL DEFAULT 0'],
+  ['email_verified', 'INTEGER NOT NULL DEFAULT 0'],
+  ['reset_token_hash', 'TEXT'],
+  ['reset_expires_at', 'INTEGER'],
+  ['verify_token_hash', 'TEXT'],
+  ['verify_expires_at', 'INTEGER']
 ].forEach(([column, definition]) => {
   if (!userColumns.has(column)) {
     db.exec(`ALTER TABLE users ADD COLUMN ${column} ${definition}`);
@@ -139,7 +171,23 @@ const MIME_TYPES = {
   '.map': 'application/json; charset=utf-8'
 };
 
-const BLOCKED_STATIC_PATHS = ['/data', '/server', '/.env', '/.git', '/node_modules'];
+const BLOCKED_STATIC_PATHS = ['/data', '/server', '/.env', '/.git', '/node_modules', '/deploy'];
+const BLOCKED_STATIC_FILES = [
+  '/package.json',
+  '/package-lock.json',
+  '/render.yaml',
+  '/README.md',
+  '/DEPLOY.md',
+  '/publicar.ps1',
+  '/parar-publicar.ps1',
+  '/publicar.bat',
+  '/parar-publicar.bat',
+  '/cloudflared.exe',
+  '/.gitignore',
+  '/.gitattributes',
+  '/.nvmrc',
+  '/.hintrc'
+];
 const PAGE_ROUTES = new Map([
   ['/', 'html/index.html'],
   ['/login', 'html/login.html'],
@@ -353,10 +401,83 @@ function publicUser(row) {
     email: row.email || '',
     picture: row.picture || '',
     provider: row.provider,
+    emailVerified: Boolean(Number(row.email_verified)),
     gamesPlayed: Number(row.games_played) || 0,
     gamesWon: Number(row.games_won) || 0,
     bestScore: Number(row.best_score) || 0
   };
+}
+
+function randomToken() {
+  return crypto.randomBytes(32).toString('hex');
+}
+
+function issueAccountToken(userId, kind) {
+  const token = randomToken();
+  const now = Date.now();
+  const column = kind === 'reset' ? 'reset' : 'verify';
+  const ttl = kind === 'reset' ? RESET_TOKEN_TTL_MS : VERIFY_TOKEN_TTL_MS;
+  db.prepare(
+    `UPDATE users SET ${column}_token_hash = ?, ${column}_expires_at = ? WHERE id = ?`
+  ).run(hashToken(token), now + ttl, Number(userId));
+  return token;
+}
+
+function clearAccountToken(userId, kind) {
+  const column = kind === 'reset' ? 'reset' : 'verify';
+  db.prepare(
+    `UPDATE users SET ${column}_token_hash = NULL, ${column}_expires_at = NULL WHERE id = ?`
+  ).run(Number(userId));
+}
+
+function findUserByToken(kind, token) {
+  if (!token) return null;
+  const column = kind === 'reset' ? 'reset' : 'verify';
+  const row = db
+    .prepare(
+      `SELECT * FROM users WHERE ${column}_token_hash = ? AND ${column}_expires_at > ?`
+    )
+    .get(hashToken(token), Date.now());
+  return row || null;
+}
+
+async function deliverMail(message) {
+  const payload = {
+    to: message.to,
+    from: config.mail.from,
+    subject: message.subject,
+    text: message.text
+  };
+
+  if (config.mail.webhookUrl) {
+    try {
+      const response = await fetch(config.mail.webhookUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+        signal: AbortSignal.timeout(10000)
+      });
+      if (response.ok) return true;
+      console.error('Mail webhook respondeu', response.status);
+    } catch (error) {
+      console.error('Mail webhook falhou:', error && error.message ? error.message : error);
+    }
+  }
+
+  console.log(`[Kweha mail] Para: ${message.to} | ${message.subject}\n${message.text}`);
+  return false;
+}
+
+function baseUrlFor(req) {
+  const publicUrl = process.env.PUBLIC_URL || process.env.RENDER_EXTERNAL_URL || '';
+  if (publicUrl) {
+    try {
+      return new URL(publicUrl).origin;
+    } catch (error) {
+      /* usa a origem do pedido */
+    }
+  }
+  return getRequestOrigin(req);
 }
 
 function readJson(req) {
@@ -563,8 +684,18 @@ async function register(req, res) {
 
   const user = db.prepare('SELECT * FROM users WHERE id = ?').get(Number(result.lastInsertRowid));
   const token = createSession(user.id);
+  const verifyToken = issueAccountToken(user.id, 'verify');
+  const verifyUrl = `${baseUrlFor(req)}/login?verify=${encodeURIComponent(verifyToken)}`;
+  await deliverMail({
+    to: email,
+    subject: 'Confirma o teu email no Kweha',
+    text: `Bem-vindo ao Kweha!\n\nConfirma o teu email aqui: ${verifyUrl}\n\nSe não criaste esta conta, ignora esta mensagem.`
+  });
 
-  sendJson(res, 201, { user: publicUser(user) }, { 'Set-Cookie': sessionCookie(token, req) });
+  const payload = { user: publicUser(user) };
+  if (config.debugTokens) payload.verifyToken = verifyToken;
+
+  sendJson(res, 201, payload, { 'Set-Cookie': sessionCookie(token, req) });
 }
 
 async function login(req, res) {
@@ -644,13 +775,36 @@ async function recordGame(req, res) {
   }
 
   const score = Math.round(Number(body.score));
-  if (!Number.isFinite(score) || Math.abs(score) > 100000) {
+  if (!Number.isFinite(score) || score < -100 || score > 10000) {
     sendError(res, 400, 'Pontuação inválida.');
     return;
   }
 
-  const won = body.won ? 1 : 0;
+  // Nunca confiar cegamente no cliente: uma vitória tem de ter pontuação
+  // não negativa e o modo tem de ser um dos suportados.
+  const won = body.won === true && score >= 0 ? 1 : 0;
+  const mode = ['computer', 'online'].includes(body.mode) ? body.mode : 'computer';
+  const clientId = String(body.clientId || '')
+    .replace(/[^a-zA-Z0-9_-]/g, '')
+    .slice(0, 64);
   const bestScore = Math.max(0, score);
+
+  if (clientId) {
+    const duplicate = db
+      .prepare('SELECT id FROM game_history WHERE user_id = ? AND client_id = ?')
+      .get(Number(sessionUser.id), clientId);
+    if (duplicate) {
+      const current = db
+        .prepare('SELECT * FROM users WHERE id = ?')
+        .get(Number(sessionUser.id));
+      sendJson(res, 200, { user: publicUser(current), duplicate: true });
+      return;
+    }
+  }
+
+  db.prepare(
+    'INSERT INTO game_history (user_id, client_id, mode, score, won, created_at) VALUES (?, ?, ?, ?, ?, ?)'
+  ).run(Number(sessionUser.id), clientId || null, mode, score, won, Date.now());
 
   db.prepare(
     'UPDATE users SET games_played = games_played + 1, games_won = games_won + ?, best_score = MAX(best_score, ?) WHERE id = ?'
@@ -658,6 +812,303 @@ async function recordGame(req, res) {
 
   const user = db.prepare('SELECT * FROM users WHERE id = ?').get(Number(sessionUser.id));
   sendJson(res, 200, { user: publicUser(user) });
+}
+
+function getHistory(req, res) {
+  const sessionUser = getSessionUser(req);
+  if (!sessionUser) {
+    sendError(res, 401, 'Não autenticado.');
+    return;
+  }
+
+  const rows = db
+    .prepare(
+      'SELECT id, mode, score, won, created_at FROM game_history WHERE user_id = ? ORDER BY created_at DESC LIMIT ?'
+    )
+    .all(Number(sessionUser.id), HISTORY_LIMIT);
+
+  sendJson(res, 200, {
+    history: rows.map((row) => ({
+      id: Number(row.id),
+      mode: row.mode,
+      score: Number(row.score),
+      won: Boolean(Number(row.won)),
+      createdAt: Number(row.created_at)
+    }))
+  });
+}
+
+async function forgotPassword(req, res) {
+  if (!allowLoginAttempt(req)) {
+    sendError(res, 429, 'Demasiadas tentativas. Tenta novamente mais tarde.');
+    return;
+  }
+
+  let body;
+  try {
+    body = await readJson(req);
+  } catch (error) {
+    sendError(res, 400, error.message);
+    return;
+  }
+
+  const email = normalizeEmail(body.email);
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    sendError(res, 400, 'Introduz um email válido.');
+    return;
+  }
+
+  // Responde sempre da mesma forma para não revelar se o email existe.
+  const user = db
+    .prepare("SELECT * FROM users WHERE provider = 'local' AND email = ?")
+    .get(email);
+
+  let devToken = '';
+
+  if (user) {
+    const token = issueAccountToken(user.id, 'reset');
+    const resetUrl = `${baseUrlFor(req)}/login?reset=${encodeURIComponent(token)}`;
+    await deliverMail({
+      to: email,
+      subject: 'Recupera a tua palavra-passe do Kweha',
+      text: `Recebemos um pedido para redefinir a palavra-passe.\n\nAbre este link (válido durante 1 hora): ${resetUrl}\n\nSe não foste tu, ignora esta mensagem.`
+    });
+    if (config.debugTokens) devToken = token;
+  }
+
+  sendJson(res, 200, { ok: true, devToken: devToken || undefined });
+}
+
+async function resetPassword(req, res) {
+  let body;
+  try {
+    body = await readJson(req);
+  } catch (error) {
+    sendError(res, 400, error.message);
+    return;
+  }
+
+  const token = String(body.token || '').trim();
+  const password = String(body.password || '');
+
+  if (password.length < 6 || password.length > 200) {
+    sendError(res, 400, 'A palavra-passe deve ter entre 6 e 200 caracteres.');
+    return;
+  }
+
+  const user = findUserByToken('reset', token);
+  if (!user) {
+    sendError(res, 400, 'O link de recuperação é inválido ou expirou.');
+    return;
+  }
+
+  const passwordHash = await hashPassword(password);
+  db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(
+    passwordHash,
+    Number(user.id)
+  );
+  clearAccountToken(user.id, 'reset');
+  // Depois de mudar a palavra-passe, todas as sessões antigas caem.
+  db.prepare('DELETE FROM sessions WHERE user_id = ?').run(Number(user.id));
+
+  sendJson(res, 200, { ok: true });
+}
+
+async function verifyEmail(req, res) {
+  let body;
+  try {
+    body = await readJson(req);
+  } catch (error) {
+    sendError(res, 400, error.message);
+    return;
+  }
+
+  const user = findUserByToken('verify', String(body.token || '').trim());
+  if (!user) {
+    sendError(res, 400, 'O link de confirmação é inválido ou expirou.');
+    return;
+  }
+
+  db.prepare('UPDATE users SET email_verified = 1 WHERE id = ?').run(Number(user.id));
+  clearAccountToken(user.id, 'verify');
+  const updated = db.prepare('SELECT * FROM users WHERE id = ?').get(Number(user.id));
+  sendJson(res, 200, { user: publicUser(updated) });
+}
+
+async function resendVerification(req, res) {
+  const sessionUser = getSessionUser(req);
+  if (!sessionUser) {
+    sendError(res, 401, 'Não autenticado.');
+    return;
+  }
+
+  if (Number(sessionUser.email_verified)) {
+    sendJson(res, 200, { ok: true, alreadyVerified: true });
+    return;
+  }
+
+  if (!sessionUser.email) {
+    sendError(res, 400, 'A conta não tem email associado.');
+    return;
+  }
+
+  const token = issueAccountToken(sessionUser.id, 'verify');
+  const verifyUrl = `${baseUrlFor(req)}/login?verify=${encodeURIComponent(token)}`;
+  await deliverMail({
+    to: sessionUser.email,
+    subject: 'Confirma o teu email no Kweha',
+    text: `Confirma o teu email aqui: ${verifyUrl}`
+  });
+
+  const body = { ok: true };
+  if (config.debugTokens) body.verifyToken = token;
+  sendJson(res, 200, body);
+}
+
+async function changePassword(req, res) {
+  const sessionUser = getSessionUser(req);
+  if (!sessionUser) {
+    sendError(res, 401, 'Não autenticado.');
+    return;
+  }
+
+  if (sessionUser.provider !== 'local') {
+    sendError(res, 400, 'As contas Google não usam palavra-passe do Kweha.');
+    return;
+  }
+
+  let body;
+  try {
+    body = await readJson(req);
+  } catch (error) {
+    sendError(res, 400, error.message);
+    return;
+  }
+
+  const currentPassword = String(body.currentPassword || '');
+  const newPassword = String(body.newPassword || '');
+
+  if (!(await verifyPassword(currentPassword, sessionUser.password_hash))) {
+    sendError(res, 401, 'A palavra-passe atual não está correta.');
+    return;
+  }
+
+  if (newPassword.length < 6 || newPassword.length > 200) {
+    sendError(res, 400, 'A nova palavra-passe deve ter entre 6 e 200 caracteres.');
+    return;
+  }
+
+  const passwordHash = await hashPassword(newPassword);
+  db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(
+    passwordHash,
+    Number(sessionUser.id)
+  );
+
+  // Mantém a sessão atual e termina as restantes.
+  const currentToken = parseCookies(req)[SESSION_COOKIE];
+  db.prepare('DELETE FROM sessions WHERE user_id = ? AND token_hash != ?').run(
+    Number(sessionUser.id),
+    currentToken ? hashToken(currentToken) : ''
+  );
+
+  sendJson(res, 200, { ok: true });
+}
+
+async function changeEmail(req, res) {
+  const sessionUser = getSessionUser(req);
+  if (!sessionUser) {
+    sendError(res, 401, 'Não autenticado.');
+    return;
+  }
+
+  let body;
+  try {
+    body = await readJson(req);
+  } catch (error) {
+    sendError(res, 400, error.message);
+    return;
+  }
+
+  const email = normalizeEmail(body.email);
+  const password = String(body.password || '');
+
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    sendError(res, 400, 'Introduz um email válido.');
+    return;
+  }
+
+  if (sessionUser.provider === 'local') {
+    if (!(await verifyPassword(password, sessionUser.password_hash))) {
+      sendError(res, 401, 'A palavra-passe não está correta.');
+      return;
+    }
+  }
+
+  const existing = db
+    .prepare("SELECT id FROM users WHERE provider = 'local' AND email = ? AND id != ?")
+    .get(email, Number(sessionUser.id));
+  if (existing) {
+    sendError(res, 409, 'Já existe uma conta com este email.');
+    return;
+  }
+
+  db.prepare('UPDATE users SET email = ?, email_verified = 0 WHERE id = ?').run(
+    email,
+    Number(sessionUser.id)
+  );
+
+  const verifyToken = issueAccountToken(sessionUser.id, 'verify');
+  const verifyUrl = `${baseUrlFor(req)}/login?verify=${encodeURIComponent(verifyToken)}`;
+  await deliverMail({
+    to: email,
+    subject: 'Confirma o teu novo email no Kweha',
+    text: `Confirma o teu novo email aqui: ${verifyUrl}`
+  });
+
+  const user = db.prepare('SELECT * FROM users WHERE id = ?').get(Number(sessionUser.id));
+  const bodyOut = { user: publicUser(user) };
+  if (config.debugTokens) bodyOut.verifyToken = verifyToken;
+  sendJson(res, 200, bodyOut);
+}
+
+async function deleteAccount(req, res) {
+  const sessionUser = getSessionUser(req);
+  if (!sessionUser) {
+    sendError(res, 401, 'Não autenticado.');
+    return;
+  }
+
+  let body;
+  try {
+    body = await readJson(req);
+  } catch (error) {
+    sendError(res, 400, error.message);
+    return;
+  }
+
+  if (sessionUser.provider === 'local') {
+    if (!(await verifyPassword(String(body.password || ''), sessionUser.password_hash))) {
+      sendError(res, 401, 'A palavra-passe não está correta.');
+      return;
+    }
+  } else if (String(body.confirm || '').trim().toUpperCase() !== 'APAGAR') {
+    sendError(res, 400, 'Escreve APAGAR para confirmar.');
+    return;
+  }
+
+  db.prepare('DELETE FROM users WHERE id = ?').run(Number(sessionUser.id));
+  sendJson(res, 200, { ok: true }, { 'Set-Cookie': clearCookie(SESSION_COOKIE, '/', req) });
+}
+
+function logoutAll(req, res) {
+  const sessionUser = getSessionUser(req);
+  if (!sessionUser) {
+    sendError(res, 401, 'Não autenticado.');
+    return;
+  }
+
+  db.prepare('DELETE FROM sessions WHERE user_id = ?').run(Number(sessionUser.id));
+  sendJson(res, 200, { ok: true }, { 'Set-Cookie': clearCookie(SESSION_COOKIE, '/', req) });
 }
 
 function oauthStateCookie(state, req) {
@@ -854,6 +1305,51 @@ async function handleAuth(req, res, url, pathname) {
     return;
   }
 
+  if (pathname === '/api/auth/history' && req.method === 'GET') {
+    getHistory(req, res);
+    return;
+  }
+
+  if (pathname === '/api/auth/forgot-password' && req.method === 'POST') {
+    await forgotPassword(req, res);
+    return;
+  }
+
+  if (pathname === '/api/auth/reset-password' && req.method === 'POST') {
+    await resetPassword(req, res);
+    return;
+  }
+
+  if (pathname === '/api/auth/verify-email' && req.method === 'POST') {
+    await verifyEmail(req, res);
+    return;
+  }
+
+  if (pathname === '/api/auth/resend-verification' && req.method === 'POST') {
+    await resendVerification(req, res);
+    return;
+  }
+
+  if (pathname === '/api/auth/password' && req.method === 'POST') {
+    await changePassword(req, res);
+    return;
+  }
+
+  if (pathname === '/api/auth/email' && req.method === 'POST') {
+    await changeEmail(req, res);
+    return;
+  }
+
+  if (pathname === '/api/auth/delete' && req.method === 'POST') {
+    await deleteAccount(req, res);
+    return;
+  }
+
+  if (pathname === '/api/auth/logout-all' && req.method === 'POST') {
+    logoutAll(req, res);
+    return;
+  }
+
   if (pathname === '/api/auth/logout' && req.method === 'POST') {
     destroySession(req);
     sendJson(res, 200, { ok: true }, { 'Set-Cookie': clearCookie(SESSION_COOKIE, '/', req) });
@@ -876,6 +1372,7 @@ async function handleAuth(req, res, url, pathname) {
 function isBlockedStatic(pathname) {
   const normalized = pathname.toLowerCase();
   if (normalized === '/.env' || normalized.startsWith('/.env.')) return true;
+  if (BLOCKED_STATIC_FILES.includes(normalized)) return true;
   return BLOCKED_STATIC_PATHS.some(
     (prefix) => normalized === prefix || normalized.startsWith(`${prefix}/`)
   );
@@ -946,7 +1443,9 @@ async function serveStatic(req, res, pathname) {
     'Content-Type': MIME_TYPES[extension] || 'application/octet-stream',
     'Content-Length': stat.size,
     'X-Content-Type-Options': 'nosniff',
+    'X-Frame-Options': 'DENY',
     'Referrer-Policy': 'same-origin',
+    'Permissions-Policy': 'camera=(), geolocation=()',
     'Cache-Control': cacheControl
   };
 
@@ -1150,8 +1649,9 @@ function handleRelayMessage(socket, raw) {
     const existing = relayRooms.get(room);
 
     if (existing) {
-      const tokenMatches =
-        !existing.hostToken || !token || existing.hostToken === token;
+      // Só quem criou a sala (e guarda o token) pode retomá-la. Sem token
+      // válido, mesmo conhecendo o código, não se assume o papel de anfitrião.
+      const tokenMatches = !existing.hostToken || existing.hostToken === token;
 
       if (!tokenMatches) {
         relayError(socket, 'room-exists');
@@ -1433,6 +1933,20 @@ function setupRelayServer() {
     if (pathname !== RELAY_PATH || !relayServer) {
       socket.destroy();
       return;
+    }
+
+    // Impede que outras páginas abram ligações ao relay em nome do jogador.
+    const origin = req.headers.origin;
+    if (origin) {
+      try {
+        if (new URL(origin).host !== req.headers.host) {
+          socket.destroy();
+          return;
+        }
+      } catch (error) {
+        socket.destroy();
+        return;
+      }
     }
 
     relayServer.handleUpgrade(req, socket, head, function (ws) {

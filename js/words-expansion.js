@@ -8,6 +8,37 @@
 (function () {
   'use strict';
 
+  const LANGUAGE_WORDS = {
+    pt: [
+      'Português', 'Inglês', 'Espanhol', 'Francês', 'Alemão', 'Italiano', 'Neerlandês', 'Russo', 'Mandarim',
+      'Japonês', 'Coreano', 'Árabe', 'Hindi', 'Turco', 'Suaíli', 'Zulu', 'Polaco', 'Sueco', 'Norueguês',
+      'Dinamarquês', 'Grego', 'Latim', 'Hebraico', 'Persa', 'Tailandês', 'Vietnamita', 'Indonésio', 'Ucraniano',
+      'Romeno', 'Húngaro', 'Checo', 'Finlandês', 'Islandês', 'Irlandês', 'Galês', 'Catalão', 'Basco', 'Galego',
+      'Crioulo', 'Kimbundu', 'Umbundu', 'Kikongo', 'Tupi', 'Guarani', 'Quéchua', 'Esperanto', 'Sânscrito'
+    ],
+    en: [
+      'English', 'Portuguese', 'Spanish', 'French', 'German', 'Italian', 'Dutch', 'Russian', 'Mandarin',
+      'Japanese', 'Korean', 'Arabic', 'Hindi', 'Turkish', 'Swahili', 'Zulu', 'Polish', 'Swedish', 'Norwegian',
+      'Danish', 'Greek', 'Latin', 'Hebrew', 'Persian', 'Thai', 'Vietnamese', 'Indonesian', 'Ukrainian',
+      'Romanian', 'Hungarian', 'Czech', 'Finnish', 'Icelandic', 'Irish', 'Welsh', 'Catalan', 'Basque', 'Galician',
+      'Creole', 'Kimbundu', 'Umbundu', 'Kikongo', 'Tupi', 'Guarani', 'Quechua', 'Esperanto', 'Sanskrit'
+    ],
+    es: [
+      'Español', 'Portugués', 'Inglés', 'Francés', 'Alemán', 'Italiano', 'Neerlandés', 'Ruso', 'Mandarín',
+      'Japonés', 'Coreano', 'Árabe', 'Hindi', 'Turco', 'Suajili', 'Zulú', 'Polaco', 'Sueco', 'Noruego',
+      'Danés', 'Griego', 'Latín', 'Hebreo', 'Persa', 'Tailandés', 'Vietnamita', 'Indonesio', 'Ucraniano',
+      'Rumano', 'Húngaro', 'Checo', 'Finlandés', 'Islandés', 'Irlandés', 'Galés', 'Catalán', 'Vasco', 'Gallego',
+      'Criollo', 'Kimbundu', 'Umbundu', 'Kikongo', 'Tupí', 'Guaraní', 'Quechua', 'Esperanto', 'Sánscrito'
+    ],
+    fr: [
+      'Français', 'Portugais', 'Anglais', 'Espagnol', 'Allemand', 'Italien', 'Néerlandais', 'Russe', 'Mandarin',
+      'Japonais', 'Coréen', 'Arabe', 'Hindi', 'Turc', 'Swahili', 'Zoulou', 'Polonais', 'Suédois', 'Norvégien',
+      'Danois', 'Grec', 'Latin', 'Hébreu', 'Persan', 'Thaï', 'Vietnamien', 'Indonésien', 'Ukrainien',
+      'Roumain', 'Hongrois', 'Tchèque', 'Finnois', 'Islandais', 'Irlandais', 'Gallois', 'Catalan', 'Basque', 'Galicien',
+      'Créole', 'Kimbundu', 'Umbundu', 'Kikongo', 'Tupi', 'Guarani', 'Quechua', 'Espéranto', 'Sanskrit'
+    ]
+  };
+
   const EXPANSION = {
     animal: [
       'Abelha', 'Águia', 'Albatroz', 'Alce', 'Anaconda', 'Andorinha', 'Anta', 'Antílope', 'Aranha', 'Arara',
@@ -1634,30 +1665,44 @@
     ],
   };
 
-  function applyToLanguage(language) {
+  function applyToLanguage(languageKey, language) {
     if (!language || !language.categories) return;
 
-    Object.keys(EXPANSION).forEach(function (category) {
-      if (category === 'name' || category === 'country') return;
-      const current = Array.isArray(language.categories[category])
-        ? language.categories[category]
-        : [];
-      const additions = (EXPANSION[category] || [])
-        .concat(TOP_UP[category] || [])
-        .concat(CUSTOM_ADDITIONS[category] || [])
-        .concat(CUSTOM_ADDITIONS_2[category] || []);
-      language.categories[category] = Array.from(
-        new Set(current.concat(additions))
-      );
-    });
+    // A expansão de 2026 foi escrita em português. Aplicá-la a inglês,
+    // espanhol e francês fazia aparecer respostas no idioma errado.
+    if (languageKey === 'pt') {
+      Object.keys(EXPANSION).forEach(function (category) {
+        if (category === 'name' || category === 'country') return;
+        const current = Array.isArray(language.categories[category])
+          ? language.categories[category]
+          : [];
+        const additions = (EXPANSION[category] || [])
+          .concat(TOP_UP[category] || [])
+          .concat(CUSTOM_ADDITIONS[category] || [])
+          .concat(CUSTOM_ADDITIONS_2[category] || []);
+        language.categories[category] = Array.from(
+          new Set(current.concat(additions))
+        );
+      });
+    }
+
+    const languageWords = LANGUAGE_WORDS[languageKey] || LANGUAGE_WORDS.en;
+    const currentLanguage = Array.isArray(language.categories.language)
+      ? language.categories.language
+      : [];
+
+    language.categories.language = Array.from(
+      new Set(currentLanguage.concat(languageWords))
+    );
   }
 
   const byLanguage = window.STOP_WORDS_BY_LANG || {};
   Object.keys(byLanguage).forEach(function (key) {
-    applyToLanguage(byLanguage[key]);
+    applyToLanguage(key, byLanguage[key]);
   });
 
-  if (window.STOP_WORDS) applyToLanguage(window.STOP_WORDS);
+  const activeLanguage = window.I18N ? window.I18N.getLanguage() : 'pt';
+  if (window.STOP_WORDS) applyToLanguage(activeLanguage, window.STOP_WORDS);
 
   window.KWEHA_WORDS_EXPANSION = EXPANSION;
 })();

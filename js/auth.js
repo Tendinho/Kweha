@@ -27,6 +27,7 @@
       email: String(user.email || ''),
       picture: String(user.picture || ''),
       provider: user.provider || 'local',
+      emailVerified: Boolean(user.emailVerified),
       gamesPlayed: Number(user.gamesPlayed) || 0,
       gamesWon: Number(user.gamesWon) || 0,
       bestScore: Number(user.bestScore) || 0
@@ -177,17 +178,96 @@
   }
 
   async function recordGame(result) {
+    const payload = {
+      score: Number(result && result.score) || 0,
+      won: Boolean(result && result.won),
+      mode: result && result.mode === 'online' ? 'online' : 'computer',
+      clientId: String((result && result.clientId) || '')
+    };
+
+    if (!payload.clientId) {
+      payload.clientId =
+        typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+          ? crypto.randomUUID()
+          : Math.random().toString(36).slice(2) + Date.now().toString(36);
+    }
+
     const data = await request('/game', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        score: Number(result && result.score) || 0,
-        won: Boolean(result && result.won)
-      }),
+      body: JSON.stringify(payload),
       keepalive: true
     });
 
     return writeCache(data.user);
+  }
+
+  async function getHistory() {
+    const data = await request('/history');
+    return Array.isArray(data && data.history) ? data.history : [];
+  }
+
+  async function forgotPassword(email) {
+    return request('/forgot-password', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email })
+    });
+  }
+
+  async function resetPassword(token, password) {
+    return request('/reset-password', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token, password })
+    });
+  }
+
+  async function verifyEmail(token) {
+    const data = await request('/verify-email', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token })
+    });
+    return writeCache(data.user);
+  }
+
+  async function resendVerification() {
+    return request('/resend-verification', { method: 'POST' });
+  }
+
+  async function changePassword(currentPassword, newPassword) {
+    return request('/password', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ currentPassword, newPassword })
+    });
+  }
+
+  async function changeEmail(email, password) {
+    const data = await request('/email', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, password })
+    });
+    return writeCache(data.user);
+  }
+
+  async function deleteAccount(credentials) {
+    await request('/delete', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(credentials || {})
+    });
+    clearUser();
+  }
+
+  async function logoutAll() {
+    try {
+      await request('/logout-all', { method: 'POST' });
+    } finally {
+      clearUser();
+    }
   }
 
   async function getProviders() {
@@ -217,6 +297,15 @@
     logout: logout,
     updateProfile: updateProfile,
     recordGame: recordGame,
+    getHistory: getHistory,
+    forgotPassword: forgotPassword,
+    resetPassword: resetPassword,
+    verifyEmail: verifyEmail,
+    resendVerification: resendVerification,
+    changePassword: changePassword,
+    changeEmail: changeEmail,
+    deleteAccount: deleteAccount,
+    logoutAll: logoutAll,
     getProviders: getProviders,
     loginWithProvider: loginWithProvider
   };

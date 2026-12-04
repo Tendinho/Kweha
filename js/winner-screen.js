@@ -12,6 +12,7 @@ document.addEventListener('DOMContentLoaded', function () {
   const playAgainBtn = document.getElementById('play-again');
   const backToMenuBtn = document.getElementById('back-to-menu');
   const confettiLayer = document.getElementById('confetti-layer');
+  const videoEl = document.getElementById('winner-video');
 
   function tr(key, params) {
     return window.I18N ? window.I18N.t(key, params) : key;
@@ -34,6 +35,8 @@ document.addEventListener('DOMContentLoaded', function () {
     return player.score === topScore;
   });
 
+  const isTie = winners.length > 1;
+
   const isComputerWinner = winners.some(function (player) {
     return player.isComputer || player.name === tr('winner.computer');
   });
@@ -42,13 +45,21 @@ document.addEventListener('DOMContentLoaded', function () {
     return onlineName && player.name === onlineName;
   });
 
+  const playerWon = !isTie && (gameMode === 'online' ? onlineWinner : !isComputerWinner);
+
   renderHeader(winners, isComputerWinner, topScore, gameMode);
   renderScores(sorted, topScore);
-  launchConfetti();
+  renderVideo(isTie, playerWon);
+
+  if (playerWon) {
+    launchConfetti();
+  }
 
   if (window.SoundManager) {
-    if (gameMode === 'online') {
-      window.SoundManager.play(onlineWinner ? 'win' : 'lose');
+    if (isTie) {
+      window.SoundManager.play('stop');
+    } else if (gameMode === 'online') {
+      window.SoundManager.play(playerWon ? 'win' : 'lose');
     } else {
       window.SoundManager.play(isComputerWinner ? 'lose' : 'win');
     }
@@ -192,6 +203,35 @@ document.addEventListener('DOMContentLoaded', function () {
       item.appendChild(points);
       finalScoresEl.appendChild(item);
     });
+  }
+
+  function renderVideo(tie, won) {
+    if (!videoEl) return;
+
+    if (tie) {
+      videoEl.hidden = true;
+      videoEl.removeAttribute('src');
+      return;
+    }
+
+    videoEl.hidden = false;
+    videoEl.onerror = function () {
+      videoEl.hidden = true;
+    };
+    videoEl.src = won
+      ? '/assets/video/Campeao_Kweha.webm'
+      : '/assets/video/Perdeu_Kweha.webm';
+    videoEl.setAttribute(
+      'aria-label',
+      tr(won ? 'winner.wonVideoLabel' : 'winner.lostVideoLabel')
+    );
+
+    const playPromise = videoEl.play();
+    if (playPromise && typeof playPromise.catch === 'function') {
+      playPromise.catch(function () {
+        /* o navegador pode bloquear a reprodução automática */
+      });
+    }
   }
 
   function resetForNewGame() {

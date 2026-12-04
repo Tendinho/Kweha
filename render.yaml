@@ -32,3 +32,14 @@ services:
         sync: false
       - key: GOOGLE_REDIRECT_URI
         sync: false
+      - key: GOOGLE_TOKEN_URL
+        sync: false
+      # Email transacional (verificação/recuperação). Sem webhook, o servidor
+      # apenas escreve a mensagem no log.
+      - key: MAIL_WEBHOOK_URL
+        sync: false
+      - key: MAIL_FROM
+        sync: false
+      # Nunca ativar em produção: devolve tokens na resposta da API.
+      - key: AUTH_DEBUG_TOKENS
+        value: "0"

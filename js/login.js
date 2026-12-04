@@ -25,8 +25,19 @@ document.addEventListener('DOMContentLoaded', function () {
   const registerEmail = document.getElementById('register-email');
   const registerPassword = document.getElementById('register-password');
   const registerConfirm = document.getElementById('register-confirm');
+  const forgotBtn = document.getElementById('forgot-password');
+  const forgotForm = document.getElementById('forgot-form');
+  const forgotEmail = document.getElementById('forgot-email');
+  const forgotSubmit = document.getElementById('forgot-submit');
+  const forgotCancel = document.getElementById('forgot-cancel');
+  const resetForm = document.getElementById('reset-form');
+  const resetToken = document.getElementById('reset-token');
+  const resetPassword = document.getElementById('reset-password');
+  const resetSubmit = document.getElementById('reset-submit');
+  const resetCancel = document.getElementById('reset-cancel');
 
   let busy = false;
+  let authView = 'login';
   let providers = { google: false };
   const pendingError = readError();
 
@@ -83,6 +94,29 @@ document.addEventListener('DOMContentLoaded', function () {
 
     refresh();
 
+    const params = new URLSearchParams(window.location.search);
+    const verifyToken = params.get('verify');
+    const resetTokenValue = params.get('reset');
+
+    if (verifyToken) {
+      await handleVerifyToken(verifyToken);
+      return;
+    }
+
+    if (resetTokenValue) {
+      try {
+        await auth.logout();
+      } catch (error) {
+        /* continuar mesmo sem sessão */
+      }
+      refresh();
+      showAuthForm('reset');
+      resetToken.value = resetTokenValue;
+      setNote(tr('login.resetHelp'), 'info');
+      resetPassword.focus();
+      return;
+    }
+
     if (pendingError) {
       setNote(pendingError, 'error');
       return;
@@ -97,12 +131,37 @@ document.addEventListener('DOMContentLoaded', function () {
     }
   }
 
+  async function handleVerifyToken(token) {
+    setNote(tr('login.verifyNotice'), 'info');
+
+    try {
+      await auth.verifyEmail(token);
+      refresh();
+      setNote(tr('login.verifySuccess'), 'success');
+    } catch (error) {
+      setNote(
+        (error && error.message) || tr('login.verifyFailed'),
+        'error'
+      );
+    }
+
+    try {
+      const url = new URL(window.location.href);
+      url.searchParams.delete('verify');
+      window.history.replaceState({}, '', url.pathname + url.search);
+    } catch (error) {
+      /* ignorar */
+    }
+  }
+
   function refresh() {
     const user = auth.getUser();
     const googleReady = providers.google;
 
     loginSubmit.disabled = busy;
     registerSubmit.disabled = busy;
+    forgotSubmit.disabled = busy;
+    resetSubmit.disabled = busy;
     tabLogin.disabled = busy;
     tabRegister.disabled = busy;
     guestBtn.disabled = busy;
@@ -138,16 +197,26 @@ document.addEventListener('DOMContentLoaded', function () {
     loggedAvatar.classList.remove('has-photo');
   }
 
+  function showAuthForm(name) {
+    authView = name;
+
+    loginForm.classList.toggle('hidden', name !== 'login');
+    registerForm.classList.toggle('hidden', name !== 'register');
+    forgotForm.classList.toggle('hidden', name !== 'forgot');
+    resetForm.classList.toggle('hidden', name !== 'reset');
+
+    const isLogin = name === 'login';
+    const isRegister = name === 'register';
+
+    tabLogin.classList.toggle('ativo', isLogin);
+    tabRegister.classList.toggle('ativo', isRegister);
+    tabLogin.setAttribute('aria-selected', String(isLogin));
+    tabRegister.setAttribute('aria-selected', String(isRegister));
+  }
+
   function showTab(tab) {
     if (busy) return;
-
-    const isLogin = tab === 'login';
-    loginForm.classList.toggle('hidden', !isLogin);
-    registerForm.classList.toggle('hidden', isLogin);
-    tabLogin.classList.toggle('ativo', isLogin);
-    tabRegister.classList.toggle('ativo', !isLogin);
-    tabLogin.setAttribute('aria-selected', String(isLogin));
-    tabRegister.setAttribute('aria-selected', String(!isLogin));
+    showAuthForm(tab);
   }
 
   async function handleLogin(event) {
@@ -217,6 +286,79 @@ document.addEventListener('DOMContentLoaded', function () {
     }
   }
 
+  async function handleForgot(event) {
+    event.preventDefault();
+    if (busy) return;
+
+    const email = forgotEmail.value.trim();
+
+    if (!email) {
+      setNote(tr('login.fillEmailPassword'), 'error');
+      return;
+    }
+
+    playButtonSound();
+    busy = true;
+    refresh();
+    setNote(tr('login.signingIn'), 'info');
+
+    try {
+      const data = await auth.forgotPassword(email);
+      busy = false;
+      refresh();
+
+      if (data && data.devToken) {
+        resetToken.value = data.devToken;
+      }
+
+      showAuthForm('reset');
+      setNote(tr('login.resetSent'), 'success');
+      resetPassword.focus();
+    } catch (error) {
+      busy = false;
+      refresh();
+      setNote(
+        (error && error.message) || tr('login.resetFailed'),
+        'error'
+      );
+    }
+  }
+
+  async function handleReset(event) {
+    event.preventDefault();
+    if (busy) return;
+
+    const token = resetToken.value.trim();
+    const password = resetPassword.value;
+
+    if (!token || !password) {
+      setNote(tr('login.fillAll'), 'error');
+      return;
+    }
+
+    playButtonSound();
+    busy = true;
+    refresh();
+    setNote(tr('login.signingIn'), 'info');
+
+    try {
+      await auth.resetPassword(token, password);
+      busy = false;
+      refresh();
+      resetToken.value = '';
+      resetPassword.value = '';
+      showAuthForm('login');
+      setNote(tr('login.resetSuccess'), 'success');
+    } catch (error) {
+      busy = false;
+      refresh();
+      setNote(
+        (error && error.message) || tr('login.resetFailed'),
+        'error'
+      );
+    }
+  }
+
   function handleProvider(provider) {
     if (busy || !providers.google) return;
 
@@ -269,6 +411,31 @@ document.addEventListener('DOMContentLoaded', function () {
 
   loginForm.addEventListener('submit', handleLogin);
   registerForm.addEventListener('submit', handleRegister);
+  forgotForm.addEventListener('submit', handleForgot);
+  resetForm.addEventListener('submit', handleReset);
+
+  forgotBtn.addEventListener('click', function () {
+    if (busy) return;
+    playButtonSound();
+    forgotEmail.value = loginEmail.value.trim();
+    showAuthForm('forgot');
+    setNote(tr('login.forgotHelp'), 'info');
+    forgotEmail.focus();
+  });
+
+  forgotCancel.addEventListener('click', function () {
+    if (busy) return;
+    playButtonSound();
+    showAuthForm('login');
+    setNote('', '');
+  });
+
+  resetCancel.addEventListener('click', function () {
+    if (busy) return;
+    playButtonSound();
+    showAuthForm('login');
+    setNote('', '');
+  });
 
   googleBtn.addEventListener('click', function () {
     handleProvider('google');

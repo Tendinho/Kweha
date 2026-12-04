@@ -1,8 +1,9 @@
 # Kweha
 
 Jogo de palavras inspirado no STOP, com modo contra o computador e multiplayer online.
-O projeto é uma aplicação web estática servida por um pequeno servidor Node.js, sem
-dependências externas de runtime, e funciona com ou sem o servidor.
+O projeto é uma aplicação web servida por um pequeno servidor Node.js e funciona com
+ou sem o servidor. A única dependência de runtime é `ws`, usada pelo relay WebSocket do
+multiplayer; o modo offline não precisa dela.
 
 ## Requisitos
 
@@ -71,7 +72,9 @@ Não precisa de servidor nem de Internet. Podes abrir diretamente o `index.html`
 navegador, ou usar o servidor para teres também login e estatísticas.
 
 - Modo `Com PC`: jogas sozinho contra o computador.
-- Antes de começar escolhes as categorias e o número de rondas (3, 5, 10 ou 15).
+- Antes de começar escolhes as categorias, o número de rondas (3, 5, 10 ou 15) e o
+  tempo por ronda (60, 90, 120 ou 180 segundos).
+- Se fechares a página a meio de uma partida, o jogo oferece retomá-la na próxima vez.
 - Contas, login local e estatísticas precisam do servidor Node.js.
 
 ### Online / Multiplayer
@@ -79,14 +82,18 @@ navegador, ou usar o servidor para teres também login e estatísticas.
 - Até 10 jogadores por sala.
 - O anfitrião escolhe as categorias e o número de rondas para toda a sala.
 - O anfitrião cria a sala e partilha o código de 5 caracteres.
-- Os restantes jogadores escolhem `Entrar na sala` e introduzem o código.
+- Os restantes jogadores escolhem `Entrar na sala` e introduzem o código. Quem entra
+  depois do início fica em modo espectador (sem poder responder).
+- O anfitrião pode expulsar jogadores no lobby.
 - No lobby, o anfitrião pode escolher `Casual`, `Liga` ou `Eliminatória`.
-  - `Liga`: todos se enfrentam 1vs1; cada vitória vale 3 pontos.
+  - `Liga`: todos se enfrentam 1vs1; cada vitória vale 3 pontos. Empates com três ou
+    mais jogadores são desempatados com um mini-torneio entre todos.
   - `Eliminatória`: bracket até 10 jogadores, com desempates e avanço por desistência.
-- A biblioteca PeerJS é carregada localmente de `assets/vendor/peerjs.min.js`; não
-  depende de CDN.
-- O modo online precisa de Internet para a sinalização PeerJS e de WebRTC entre os
-  jogadores. Redes muito restritivas (empresas/escolas) podem bloquear a ligação.
+    A lista de eliminados aparece no resumo de cada ronda.
+- O multiplayer usa um relay WebSocket no próprio servidor (`/ws/relay`) e, quando
+  disponível, a biblioteca PeerJS local (`assets/vendor/peerjs.min.js`) como alternativa.
+- O modo online precisa de Internet. Redes muito restritivas (empresas/escolas) podem
+  bloquear WebSockets ou WebRTC.
 
 ## Configuração
 
@@ -98,9 +105,14 @@ Copia `.env.example` para `.env` e ajusta os valores necessários.
 | `PORT` | Porta HTTP. | `8000` |
 | `COOKIE_SECURE` | `1` para cookies apenas em HTTPS (produção). | `0` |
 | `DB_PATH` | Caminho da base de dados SQLite. | `data/stop.db` |
+| `PUBLIC_URL` | URL público canónico, sem barra final (links de email/redirect). | detetado em Render |
 | `GOOGLE_CLIENT_ID` | Client ID do Google OAuth. | vazio |
 | `GOOGLE_CLIENT_SECRET` | Client Secret do Google OAuth. | vazio |
 | `GOOGLE_REDIRECT_URI` | Redirect URI registado no Google. | calculado em localhost |
+| `GOOGLE_TOKEN_URL` | Endpoint de troca de token do Google (raramente precisa de mudar). | endpoint oficial |
+| `MAIL_WEBHOOK_URL` | Webhook HTTP que recebe emails transacionais (verificação/recuperação). | vazio (só faz log) |
+| `MAIL_FROM` | Remetente usado nos emails. | valor interno |
+| `AUTH_DEBUG_TOKENS` | `1` devolve os tokens de recuperação/verificação na resposta da API. **Só para desenvolvimento.** | `0` |
 
 ### Login com Google (opcional)
 
@@ -114,6 +126,13 @@ Copia `.env.example` para `.env` e ajusta os valores necessários.
 Sem credenciais válidas, o botão do Google fica indisponível e o login local continua
 a funcionar.
 
+### Email e recuperação de conta
+
+O login local inclui confirmação de email, recuperação de palavra-passe, alteração de
+email/palavra-passe, término de todas as sessões e eliminação de conta. Sem
+`MAIL_WEBHOOK_URL`, o servidor apenas escreve o email no log (útil em desenvolvimento).
+Com `AUTH_DEBUG_TOKENS=1`, os tokens também aparecem na resposta da API para testes.
+
 ## Publicar num repositório / hosting
 
 ### Render (grátis, mais rápido para testar)
@@ -124,8 +143,8 @@ O ficheiro `render.yaml` já configura tudo (Node 24, `HOST=0.0.0.0`,
 1. Faz push do repositório para o GitHub.
 2. Em <https://dashboard.render.com> escolhe **New > Blueprint**, liga a conta GitHub
    e seleciona o repositório `Kweha`.
-3. Confirma o serviço `kweha` e espera pelo primeiro deploy.
-4. Abre o URL `https://kwehaao.onrender.com` (ou o URL indicado pelo Render) e partilha-o com os outros jogadores.
+3. Confirma o serviço `kwehaao` e espera pelo primeiro deploy.
+4. Abre o URL `https://kwehaao.onrender.com` (ou o URL indicado pelo Render) e partilha-o com os outros jogadores. Define `PUBLIC_URL` com esse URL para os links de email ficarem corretos.
 
 Limitações do plano gratuito:
 
@@ -192,6 +211,6 @@ Se precisares de contas e estatísticas, publica com o servidor Node.js.
 - **`node:sqlite` em falta**: estás a usar Node antigo. Instala Node 24 (`nvm use`).
 - **Porta 8000 em uso**: fecha a aplicação que a está a usar ou muda `PORT` no `.env`.
 - **Sala não encontrada**: confirma o código, a ligação à Internet e se o anfitrião
-  ainda tem a sala aberta. Firewalls podem bloquear WebRTC.
+  ainda tem a sala aberta. Firewalls podem bloquear WebSockets ou WebRTC.
 - **Redirecionamento do Google inválido**: o `GOOGLE_REDIRECT_URI` tem de ser
   exatamente igual ao registado no Google Cloud Console.

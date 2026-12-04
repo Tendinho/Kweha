@@ -5,7 +5,7 @@
 
 'use strict';
 
-const CACHE_NAME = 'kweha-v8';
+const CACHE_NAME = 'kweha-v9';
 const CORE_ASSETS = [
   '/',
   '/login',
@@ -18,21 +18,52 @@ const CORE_ASSETS = [
   '/manifest.webmanifest',
   '/css/main.css',
   '/css/theme.css',
+  '/css/splash.css',
+  '/css/login.css',
   '/css/menu-principal.css',
-  '/js/storage.js',
+  '/css/menu-escolha.css',
+  '/css/menu-jogo.css',
+  '/css/online.css',
+  '/css/opcoes.css',
+  '/css/player-setup.css',
+  '/css/winner-screen.css',
+  '/js/audio.js',
+  '/js/auth.js',
   '/js/i18n.js',
-  '/js/theme.js',
   '/js/install.js',
+  '/js/login.js',
+  '/js/menu-escolha.js',
+  '/js/menu-jogo.js',
+  '/js/menu-principal.js',
+  '/js/online-game.js',
+  '/js/opcoes.js',
+  '/js/player-setup.js',
+  '/js/splash.js',
+  '/js/storage.js',
+  '/js/theme.js',
+  '/js/winner-screen.js',
+  '/js/words.js',
+  '/js/words-expansion.js',
+  '/assets/vendor/peerjs.min.js',
+  '/assets/icons/app-icon.svg',
+  '/assets/icons/sprite.svg',
   '/assets/icons/favicon.ico',
   '/assets/icons/favicon-16x16.png',
   '/assets/icons/favicon-32x32.png',
+  '/assets/icons/favicon-48x48.png',
   '/assets/icons/icon-192.png',
   '/assets/icons/icon-512.png',
   '/assets/icons/maskable-512.png',
-  '/assets/icons/apple-touch-icon.png'
+  '/assets/icons/apple-touch-icon.png',
+  '/assets/images/kweha-logo.png',
+  '/assets/sounds/Select.mp3',
+  '/assets/sounds/SFX - Lápis Escrevendo.mp3',
+  '/assets/sounds/14- Sino Escola.mp3',
+  '/assets/sounds/Es Tu Mesmo.mp3',
+  '/assets/sounds/Ta picar (eiii).mp3'
 ];
 
-const MEDIA_PATTERN = /\.(?:mp3|wav|ogg|webm|mp4)$/i;
+const MEDIA_PATTERN = /\.(?:webm|mp4)$/i;
 
 self.addEventListener('install', function (event) {
   event.waitUntil(
@@ -40,7 +71,7 @@ self.addEventListener('install', function (event) {
       const cache = await caches.open(CACHE_NAME);
       await Promise.allSettled(
         CORE_ASSETS.map(function (asset) {
-          return cache.add(new Request(asset, { cache: 'reload' }));
+          return cache.add(new Request(encodeURI(asset), { cache: 'reload' }));
         })
       );
       await self.skipWaiting();
