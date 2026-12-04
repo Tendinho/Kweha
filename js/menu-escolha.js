@@ -9,16 +9,22 @@ document.addEventListener('DOMContentLoaded', function () {
   const countLabel = document.getElementById('selection-count');
   const onlineNote = document.getElementById('online-category-note');
   const difficultyPanel = document.getElementById('difficulty-panel');
-  const difficultyBtns = Array.from(document.querySelectorAll('.difficulty-btn:not(.round-btn)'));
+  const difficultyBtns = Array.from(
+    document.querySelectorAll('.difficulty-btn:not(.round-btn):not(.time-btn)')
+  );
   const roundsPanel = document.getElementById('rounds-panel');
   const roundBtns = Array.from(document.querySelectorAll('.round-btn'));
+  const timePanel = document.getElementById('time-panel');
+  const timeBtns = Array.from(document.querySelectorAll('.time-btn'));
   const gameMode = localStorage.getItem('gameMode') || 'computer';
   const REQUIRED = ['name', 'country'];
   const AVAILABLE = categoryItems.map((item) => item.dataset.category);
   const DIFFICULTIES = ['easy', 'normal', 'hard'];
   const ROUND_OPTIONS = [3, 5, 10, 15];
+  const TIME_OPTIONS = [60, 90, 120, 180];
   let difficulty = localStorage.getItem('computerDifficulty') || 'normal';
   let rounds = readRounds();
+  let roundTime = readTime();
 
   if (!DIFFICULTIES.includes(difficulty)) difficulty = 'normal';
 
@@ -49,6 +55,11 @@ document.addEventListener('DOMContentLoaded', function () {
     applyRoundsToDOM();
   }
 
+  if (timePanel) {
+    timePanel.classList.remove('hidden');
+    applyTimeToDOM();
+  }
+
   difficultyBtns.forEach(function (button) {
     button.addEventListener('click', function () {
       const next = button.dataset.difficulty;
@@ -71,9 +82,25 @@ document.addEventListener('DOMContentLoaded', function () {
     });
   });
 
+  timeBtns.forEach(function (button) {
+    button.addEventListener('click', function () {
+      const next = Number(button.dataset.time);
+      if (!TIME_OPTIONS.includes(next)) return;
+      roundTime = next;
+      localStorage.setItem('roundTime', String(roundTime));
+      applyTimeToDOM();
+      playButtonSound();
+    });
+  });
+
   function readRounds() {
     const stored = Number(localStorage.getItem('totalRounds'));
     return ROUND_OPTIONS.includes(stored) ? stored : 10;
+  }
+
+  function readTime() {
+    const stored = Number(localStorage.getItem('roundTime'));
+    return TIME_OPTIONS.includes(stored) ? stored : 120;
   }
 
   function applyDifficultyToDOM() {
@@ -87,6 +114,14 @@ document.addEventListener('DOMContentLoaded', function () {
   function applyRoundsToDOM() {
     roundBtns.forEach(function (button) {
       const active = Number(button.dataset.rounds) === rounds;
+      button.classList.toggle('ativo', active);
+      button.setAttribute('aria-pressed', String(active));
+    });
+  }
+
+  function applyTimeToDOM() {
+    timeBtns.forEach(function (button) {
+      const active = Number(button.dataset.time) === roundTime;
       button.classList.toggle('ativo', active);
       button.setAttribute('aria-pressed', String(active));
     });
@@ -161,6 +196,7 @@ document.addEventListener('DOMContentLoaded', function () {
     const currentMode = localStorage.getItem('gameMode') || 'computer';
     localStorage.setItem('selectedCategories', JSON.stringify(selectedCategories));
     localStorage.setItem('totalRounds', String(rounds));
+    localStorage.setItem('roundTime', String(roundTime));
 
     if (currentMode === 'computer') {
       localStorage.setItem('computerDifficulty', difficulty);

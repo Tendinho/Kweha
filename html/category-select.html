@@ -83,6 +83,31 @@
         </div>
       </section>
 
+      <section class="difficulty-panel rounds-panel hidden" id="time-panel" aria-labelledby="time-title">
+        <div class="difficulty-copy">
+          <span class="eyebrow" id="time-title" data-i18n="duration.title">Tempo por ronda</span>
+          <p data-i18n="duration.help">Escolhe quanto tempo tens em cada ronda.</p>
+        </div>
+        <div class="difficulty-options rounds-options time-options" role="group" data-i18n-aria-label="duration.title" aria-label="Tempo por ronda">
+          <button class="difficulty-btn time-btn" type="button" data-time="60" aria-pressed="false">
+            <strong>60</strong>
+            <span data-i18n="duration.short">segundos</span>
+          </button>
+          <button class="difficulty-btn time-btn" type="button" data-time="90" aria-pressed="false">
+            <strong>90</strong>
+            <span data-i18n="duration.short">segundos</span>
+          </button>
+          <button class="difficulty-btn time-btn" type="button" data-time="120" aria-pressed="false">
+            <strong>120</strong>
+            <span data-i18n="duration.short">segundos</span>
+          </button>
+          <button class="difficulty-btn time-btn" type="button" data-time="180" aria-pressed="false">
+            <strong>180</strong>
+            <span data-i18n="duration.short">segundos</span>
+          </button>
+        </div>
+      </section>
+
       <section class="categories" data-i18n-aria-label="categories.aria" aria-label="Categorias do jogo">
         <button class="category-item selected locked" type="button" data-category="name" aria-pressed="true">
           <span class="category-icon" aria-hidden="true">

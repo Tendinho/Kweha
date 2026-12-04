@@ -165,6 +165,7 @@ document.addEventListener('DOMContentLoaded', function () {
   let letter = '';
   let usedLetters = [];
   let timer = ROUND_TIME;
+  let roundDuration = ROUND_TIME;
   let timerInterval = null;
   let finishTimer = null;
   let roundActive = false;
@@ -3243,9 +3244,10 @@ document.addEventListener('DOMContentLoaded', function () {
 
   function startTimer(timeLeft) {
     const seconds = Number(timeLeft);
-    timer = Number.isFinite(seconds) && seconds > 0
-      ? Math.min(ROUND_TIME, Math.max(1, Math.floor(seconds)))
+    roundDuration = Number.isFinite(seconds) && seconds > 0
+      ? Math.max(1, Math.floor(seconds))
       : ROUND_TIME;
+    timer = roundDuration;
     clearInterval(timerInterval);
     updateTimerUI();
     timerInterval = window.setInterval(function () {
@@ -3282,7 +3284,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
     if (timerFill) {
       timerFill.style.width =
-        Math.max(0, Math.min(100, (safeTimer / ROUND_TIME) * 100)) + '%';
+        Math.max(0, Math.min(100, (safeTimer / roundDuration) * 100)) + '%';
     }
 
     if (timerBox) {
