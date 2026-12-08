@@ -4,7 +4,7 @@
 
 document.addEventListener('DOMContentLoaded', function () {
   const ROUND_OPTIONS = [3, 5, 10, 15];
-  const TIME_OPTIONS = [60, 90, 120, 180];
+  const TIME_OPTIONS = [120, 180, 240, 300];
   const STATE_KEY = 'offlineGameState';
   const storedRounds = Number(localStorage.getItem('totalRounds'));
   let MAX_ROUNDS = ROUND_OPTIONS.includes(storedRounds) ? storedRounds : 10;

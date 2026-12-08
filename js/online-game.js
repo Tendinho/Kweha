@@ -8,7 +8,7 @@ document.addEventListener('DOMContentLoaded', function () {
   const PEER_PREFIX = 'stopgame-';
   const PEER_JS = '/assets/vendor/peerjs.min.js';
   const PEER_JS_CDN = 'https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js';
-  const TIME_OPTIONS = [60, 90, 120, 180];
+  const TIME_OPTIONS = [120, 180, 240, 300];
   const storedRoundTime = Number(localStorage.getItem('roundTime'));
   const ROUND_TIME = TIME_OPTIONS.includes(storedRoundTime) ? storedRoundTime : 120;
   const VOTE_TIME = 30;

@@ -21,7 +21,7 @@ document.addEventListener('DOMContentLoaded', function () {
   const AVAILABLE = categoryItems.map((item) => item.dataset.category);
   const DIFFICULTIES = ['easy', 'normal', 'hard'];
   const ROUND_OPTIONS = [3, 5, 10, 15];
-  const TIME_OPTIONS = [60, 90, 120, 180];
+  const TIME_OPTIONS = [120, 180, 240, 300];
   let difficulty = localStorage.getItem('computerDifficulty') || 'normal';
   let rounds = readRounds();
   let roundTime = readTime();

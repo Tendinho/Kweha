@@ -11,7 +11,7 @@ document.addEventListener('DOMContentLoaded', function () {
   const languageOptions = Array.from(document.querySelectorAll('.language-option[data-lang]'));
   const themeOptions = Array.from(document.querySelectorAll('.theme-option-btn'));
   const durationOptions = Array.from(document.querySelectorAll('.duration-option'));
-  const TIME_OPTIONS = [60, 90, 120, 180];
+  const TIME_OPTIONS = [120, 180, 240, 300];
   const themeManager = window.KwehaTheme;
   const backBtn = document.getElementById('back-to-main');
 

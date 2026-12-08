@@ -2117,6 +2117,7 @@
       'duration.title': 'Tempo por ronda',
       'duration.help': 'Escolhe quanto tempo tens em cada ronda.',
       'duration.short': 'segundos',
+      'duration.minutes': 'minutos',
       'winner.wonVideoLabel': 'Vitória',
       'winner.lostVideoLabel': 'Derrota'
     },
@@ -2169,6 +2170,7 @@
       'duration.title': 'Time per round',
       'duration.help': 'Choose how long you have each round.',
       'duration.short': 'seconds',
+      'duration.minutes': 'minutes',
       'winner.wonVideoLabel': 'Victory',
       'winner.lostVideoLabel': 'Defeat'
     },
@@ -2221,6 +2223,7 @@
       'duration.title': 'Tiempo por ronda',
       'duration.help': 'Elige cuánto tiempo tienes en cada ronda.',
       'duration.short': 'segundos',
+      'duration.minutes': 'minutos',
       'winner.wonVideoLabel': 'Victoria',
       'winner.lostVideoLabel': 'Derrota'
     },
@@ -2273,6 +2276,7 @@
       'duration.title': 'Temps par manche',
       'duration.help': 'Choisis la durée de chaque manche.',
       'duration.short': 'secondes',
+      'duration.minutes': 'minutes',
       'winner.wonVideoLabel': 'Victoire',
       'winner.lostVideoLabel': 'Défaite'
     }

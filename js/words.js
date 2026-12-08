@@ -654,11 +654,87 @@
       "Makayabu", "Muamba", "Muamba de Galinha", "Calulu", "Mufete", "Kizaka",
       "Saka-Saka", "Ginguba", "Jinguba", "Bombó", "Kissaca", "Kissangua",
       "Mucussue", "Mucuá", "Dendém", "Gimboa", "Quiabo", "Mandioca", "Matapa",
-      "Pondu", "Miondo", "Kissuto", "Kandanda", "Kizomba"
+      "Pondu", "Miondo", "Kissuto", "Kandanda", "Kizomba",
+      "Arroz de marisco", "Bagre fumado", "Banana assada", "Cabidela",
+      "Caldeirada de cabrito", "Calulu de carne seca", "Calulu de peixe",
+      "Catato", "Chikuanga", "Cocada amarela", "Doce de ginguba", "Farofa",
+      "Feijão de óleo de palma", "Funge de milho", "Gindungo",
+      "Ginguba torrada", "Kizaca", "Muamba de ginguba", "Mukua", "Muteta",
+      "Parma", "Pé-de-moleque", "Pirão", "Quitaba", "Quizaca", "Sunga", "Caxupa"
     ],
     fruit: [
       "Múcua", "Maboque", "Ndisso", "Ginguenga", "Sapessape", "Mungongo",
-      "Marula", "Mulemba", "Baobá"
+      "Marula", "Mulemba", "Baobá",
+      "Abacate", "Abacaxi", "Açaí", "Ameixa", "Ananás", "Banana", "Caju",
+      "Carambola", "Coco", "Dendém", "Fruta-pão", "Goiaba", "Jaca", "Jambo",
+      "Jibóia", "Laranja", "Lima", "Limão", "Maçã", "Mamão", "Manga",
+      "Maracujá", "Melancia", "Melão", "Morango", "Nêspera", "Papaia",
+      "Pitanga", "Romã", "Tamarindo", "Tangerina", "Toranja", "Uva", "Veludo",
+      "Banana macaco", "Fruta-rosa", "Gajaja", "Figo", "Pitaya", "Fruta-pinha",
+      "Loengo"
+    ],
+    singer: [
+      "Aline Frazão", "Anna Joyce", "Anselmo Ralph", "Ary", "Bonga",
+      "Bruna Tatiana", "C4 Pedro", "Cabo Snoop", "Calado Show", "Ceuzany",
+      "Coreon Dú", "Danny L", "Dj Callas", "Dj Dias Rodrigues", "Dj Malvado",
+      "Dog Murras", "Dom Caetano", "Don Kikas", "Eduardo Paim",
+      "Elias dya Kimuezo", "Euclides da Lomba", "Eva Rapdiva",
+      "Filipe Mukenga", "Força Suprema", "Gerilson Insrael", "Halison Paixão",
+      "Heavy C", "Ivandro", "Jéssica Pitbull", "Kalibrados", "Kyaku Kyadaff",
+      "Landrick", "Léo Príncipe", "Lil Saint", "Lurdes Van-Dúnem",
+      "Matias Damásio", "Maya Cool", "Mestre Geraldo", "Nagrelha", "NGA",
+      "Os Tubarões", "Paito", "Paulo Flores", "Pérola", "Preto Show",
+      "Prodígio", "Puto Português", "Rei Helder", "Rui Mingas",
+      "Sabino Henda", "Sam Mangwana", "Sandocan", "Scró Que Cuia", "Sebem",
+      "Teta Lando", "Titica", "Totó ST", "Urbano de Castro", "Vui Vui",
+      "Waldemar Bastos", "Yola Araújo", "Yola Semedo", "Yuri da Cunha",
+      "Zé Kafefé", "Kelson Most Wanted", "Mendez", "Gi-o", "Biura",
+      "Sibem", "Tony Amado", "Bruno-M", "Agre G", "Amélia Pancada",
+      "Andarilho", "Anderson Mário", "Bruno M", "Costuleta", "Dama Ludmila",
+      "Dj Jesus", "Dj Loló", "Dj Soneca", "Dj Znobia", "Fofandó",
+      "Francis Mc Cabinda", "Gama", "Geovany", "Kilamba", "King Kg",
+      "Lambas (Bruno King, Nagrelha, Andarilho, Amilcar)", "Lima do Swag",
+      "Mamborró", "Mano Chaba", "Mestre Ara", "Nacobeta", "Noite e Dia",
+      "Pai Diesel", "Pai Latão", "Papy Show", "Piqueno",
+      "Presidente Gasolina", "Puto Lilás", "Puto Mira", "Puto Prata",
+      "Rei Panda", "Samara Panamera", "Tchobari", "Virgílio Fire", "W King",
+      "Abdiel", "Action Nigga", "Allen Halloween", "Army Squad", "Azagaia",
+      "Brigadeiro 10 Pacotes", "Cfkappa", "Dji Tafinha", "Domi", "Duas Caras",
+      "Elenco de Luxo", "Extremo Signo", "Fábio Dance", "Flagelo Urbano",
+      "Fly Skuad", "Ghetto Ace", "Glad", "Hernâni da Silva", "Hexágono",
+      "Ikonoklasta (Luaty Beirão)", "J.K.", "Kanda", "Kanhanga", "Kid Mc",
+      "Kool Klever", "Lattes", "Leonardo Wawuti", "Lirikal", "Lúcio",
+      "Masta", "Mc Cabinda", "Mc K", "Monsta", "Cage One", "Naice Zulu",
+      "Paulelson", "Phay Grand", "Pirline", "Projecto X", "Raiva", "Reptile",
+      "Riscas", "Sensei", "Shackal", "Sicário", "Tio Edson", "Todd", "Valete",
+      "Xuxu Bower", "Young Double", "Zé Du"
+    ],
+    movie: [
+      "A Cidade Vazia", "A Ilha dos Espíritos", "A Sucursal",
+      "Ar Condicionado", "Assaltos em Luanda", "Assaltos em Luanda 2",
+      "Cartas de Angola", "Comboio da Canhoca", "Eu e o Outro", "Kangamba",
+      "Luanda 24/7", "Maria do Mar", "Monangambé", "Na Cidade Vazia",
+      "Njinga: Rainha de Angola", "Nossa Senhora da Loja do Chinês",
+      "O Grande Kilapy", "O Herói", "O Miradouro da Lua",
+      "O Último Contratado", "Os Flagelados do Vento Leste", "Sambizanga",
+      "Santarém", "Vem Comigo"
+    ],
+    series: [
+      "12 Meses", "A Lenda da Vida", "Conversas no Quintal", "Fora de Série",
+      "Hotel Komba", "Kamba Dya Ngola", "Kubico", "Mahla", "Manas", "O Clube",
+      "O Miradouro", "Os Nossos Dias", "Pátria", "Rainha Njinga", "Voo Directo"
+    ],
+    novela: [
+      "A Impostora", "A Única Mulher", "Alma e Coração",
+      "Entre o Amor e o Poder", "Jikulumessu", "Maison Afrochic",
+      "Minha Terra Minha Mãe", "O Rio", "Ouro Verde", "Reviravolta",
+      "Sede de Viver", "Windeck"
+    ],
+    language: [
+      "Português", "Chokwe (Kokwe)", "Fiote", "Ganguela (Nganguela)", "Herero",
+      "Ibinda", "Kikongo", "Kimbundu", "Kwanyama (Oshiwambo)", "Lunda",
+      "Mbunda", "Nhaneca-Humbe", "Nyaneka", "Olunyaneka", "Oshikwanyama",
+      "Oshindonga", "Umbundu", "Xindonga"
     ],
     animal: [
       "Mbiji", "Jinguingi", "Nkoka", "Ngumbi", "Kima"

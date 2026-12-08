@@ -73,7 +73,7 @@ navegador, ou usar o servidor para teres também login e estatísticas.
 
 - Modo `Com PC`: jogas sozinho contra o computador.
 - Antes de começar escolhes as categorias, o número de rondas (3, 5, 10 ou 15) e o
-  tempo por ronda (60, 90, 120 ou 180 segundos).
+  tempo por ronda (2, 3, 4 ou 5 minutos).
 - Se fechares a página a meio de uma partida, o jogo oferece retomá-la na próxima vez.
 - Contas, login local e estatísticas precisam do servidor Node.js.
 
