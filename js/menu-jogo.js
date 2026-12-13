@@ -727,17 +727,33 @@ document.addEventListener('DOMContentLoaded', function () {
       return isAnswerValid(category, playerAnswers[category]);
     });
 
-    if (!requiredValid && !autoSubmit) {
-      const proceed = confirm(tr('game.requiredMissing'));
+    const validAnswers = {};
 
-      if (!proceed) {
-        answerLocked = false;
-        submitBtn.disabled = false;
-        resumeTimer();
-        return;
+    selectedCategories.forEach((category) => {
+      const answer = playerAnswers[category] || '';
+      validAnswers[category] = isAnswerValid(category, answer);
+    });
+
+    if (!autoSubmit) {
+      if (!requiredValid) {
+        const proceed = confirm(tr('game.requiredMissing'));
+
+        if (!proceed) {
+          answerLocked = false;
+          submitBtn.disabled = false;
+          resumeTimer();
+          return;
+        }
       }
 
-      if (stopPenalty === 0) {
+      // A penalização de -5 pts só acontece quando o próprio jogador carrega
+      // em STOP com respostas erradas. Quando o tempo esgota não há
+      // penalização: as respostas erradas apenas não pontuam.
+      const hasWrongAnswers = selectedCategories.some(function (category) {
+        return !validAnswers[category];
+      });
+
+      if (hasWrongAnswers && stopPenalty === 0) {
         stopPenalty = 5;
         players[0].score -= 5;
       }
@@ -748,13 +764,6 @@ document.addEventListener('DOMContentLoaded', function () {
     if (!autoSubmit) {
       playSound('stop');
     }
-
-    const validAnswers = {};
-
-    selectedCategories.forEach((category) => {
-      const answer = playerAnswers[category] || '';
-      validAnswers[category] = isAnswerValid(category, answer);
-    });
 
     inputs.forEach((input) => {
       const category = input.dataset.category;

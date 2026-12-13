@@ -175,6 +175,9 @@ document.addEventListener('DOMContentLoaded', function () {
     : [];
   let answersByPlayer = {};
   let penalties = {};
+  // Jogadores que carregaram em STOP durante a ronda actual. Só estes podem
+  // levar a penalização de -5 pts (ver resolveStopPenalty).
+  let manualStoppers = new Set();
   let submitted = new Set();
   let progressByPlayer = {};
   let roundModal = null;
@@ -2616,6 +2619,8 @@ document.addEventListener('DOMContentLoaded', function () {
         submitted.add(connection.peer);
         autoPlayers.delete(connection.peer);
         if (message.manual) {
+          // Só quem carregou em STOP pode levar a penalização de -5 pts.
+          manualStoppers.add(connection.peer);
           playSound('stop');
           sendAllExcept(connection.peer, { type: 'stopSound' });
           beginRoundStop();
@@ -2886,7 +2891,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
       case 'timeUp':
         if (roundActive && !submitted.has(myId)) {
-          submitMyAnswers(true, true);
+          submitMyAnswers(true);
         }
         break;
 
@@ -3174,6 +3179,7 @@ document.addEventListener('DOMContentLoaded', function () {
     letter = letterValue;
     answersByPlayer = {};
     penalties = {};
+    manualStoppers = new Set();
     submitted = new Set();
     progressByPlayer = {};
     roundActive = true;
@@ -3266,7 +3272,7 @@ document.addEventListener('DOMContentLoaded', function () {
     if (!roundActive) return;
 
     if (!submitted.has(myId)) {
-      submitMyAnswers(true, true);
+      submitMyAnswers(true);
     }
 
     if (isHost) {
@@ -3564,13 +3570,11 @@ document.addEventListener('DOMContentLoaded', function () {
     send({ type: 'draft', answers: readAnswersFromInputs() });
   }
 
-  function submitMyAnswers(autoSubmit, timedOut) {
+  function submitMyAnswers(autoSubmit) {
     if (!roundActive || submitted.has(myId) || !isTournamentActivePlayer()) return;
 
     const inputs = categoryInputs.querySelectorAll('input');
     const answers = readAnswersFromInputs();
-
-    let penalty = 0;
 
     if (!autoSubmit) {
       const requiredValid = ['name', 'country'].every(function (category) {
@@ -3582,17 +3586,17 @@ document.addEventListener('DOMContentLoaded', function () {
         const proceed = confirm(tr('online.requiredMissing'));
 
         if (!proceed) return;
-
-        penalty = 5;
       }
-    } else if (timedOut) {
-      // O tempo esgotou sem resposta: aplica a mesma penalização do STOP manual.
-      penalty = 5;
+
+      // Quem carrega em STOP assume o risco: a penalização de -5 pts só é
+      // resolvida no fim da ronda e apenas para quem parou manualmente com
+      // respostas erradas. Quando o tempo esgota não há penalização.
+      manualStoppers.add(myId);
     }
 
     submitted.add(myId);
     answersByPlayer[myId] = answers;
-    penalties[myId] = penalty;
+    penalties[myId] = 0;
     clearInterval(timerInterval);
     stopTypingSound();
 
@@ -3614,7 +3618,7 @@ document.addEventListener('DOMContentLoaded', function () {
     updateProgressForMe();
 
     if (!isHost) {
-      send({ type: 'answers', answers: answers, penalty: penalty, manual: !autoSubmit });
+      send({ type: 'answers', answers: answers, penalty: 0, manual: !autoSubmit });
       return;
     }
 
@@ -3872,29 +3876,61 @@ document.addEventListener('DOMContentLoaded', function () {
           else if (choice === false) invalidVotes += 1;
         });
 
-        if (validVotes + invalidVotes === 0) {
-          // Sem votos, usa o dicionário em vez de assumir que está tudo certo.
+        // Jogadores com direito a votar nesta resposta: todos os outros da
+        // ronda que estão ligados e que não são computador.
+        const eligibleVoters = payloadPlayers.filter(function (candidate) {
+          return (
+            candidate.id !== player.id &&
+            candidate.connected !== false &&
+            !candidate.auto
+          );
+        }).length;
+
+        if (validVotes + invalidVotes === 0 || !eligibleVoters) {
+          // Sem votos (ou sem ninguém para votar), usa o dicionário em vez
+          // de assumir que está tudo certo.
           result[player.id][category] = isAnswerValid(category, answer);
           return;
         }
 
-        result[player.id][category] = validVotes > invalidVotes;
+        // Maioria: uma resposta só é validada se a maioria dos jogadores com
+        // direito a votar a marcar como "Certa".
+        result[player.id][category] = validVotes > Math.floor(eligibleVoters / 2);
       });
     });
 
     return result;
   }
 
+  // A penalização de -5 pts só pode acontecer quando o próprio jogador
+  // carregou em STOP e ficou com respostas erradas (vazias, com a letra
+  // erradas ou reprovadas na votação). Quando o tempo esgota — ou quando as
+  // respostas são recolhidas automaticamente por causa do STOP de outro —
+  // não há penalização, as respostas erradas apenas não pontuam.
+  function resolveStopPenalty(playerId, valid) {
+    if (!manualStoppers.has(playerId)) return 0;
+
+    const hasWrongAnswer = categories.some(function (category) {
+      return valid[category] === false;
+    });
+
+    return hasWrongAnswer ? 5 : 0;
+  }
+
   function calculateRoundScores(validMap) {
     const result = players.map(function (player) {
       const answers = sanitizeAnswers(answersByPlayer[player.id]);
+      const valid = validMap[player.id] || {};
+      const penalty = resolveStopPenalty(player.id, valid);
+      penalties[player.id] = penalty;
+
       return {
         id: player.id,
         name: player.name,
         answers: answers,
-        valid: validMap[player.id] || {},
+        valid: valid,
         points: 0,
-        penalty: clampPenalty(penalties[player.id]),
+        penalty: penalty,
         score: player.score
       };
     });
