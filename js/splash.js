@@ -7,14 +7,21 @@
 
   const DURATION = 7000;
   const NEXT_PAGE = '/menu';
+  const INTRO_MAX_MS = 9000;
 
   const loader = document.getElementById('splash-loader');
+  const loaderFill = document.getElementById('splash-loader-fill');
   const status = document.getElementById('splash-status');
   const skip = document.getElementById('splash-skip');
+  const intro = document.getElementById('splash-intro');
+  const introVideo = document.getElementById('splash-intro-video');
 
   if (!loader) return;
 
   let finished = false;
+  let loadingStarted = false;
+  let introEnded = false;
+  let progressTicker = null;
   const timers = [];
 
   function goToMenu() {
@@ -22,7 +29,7 @@
     finished = true;
 
     timers.forEach((timer) => window.clearTimeout(timer));
-    window.clearInterval(progressTicker);
+    if (progressTicker) window.clearInterval(progressTicker);
     window.location.href = NEXT_PAGE;
   }
 
@@ -30,32 +37,125 @@
     return window.I18N ? window.I18N.t(key) : key;
   };
 
-  const messages = [
-    { at: 0, text: t('splash.statusSharpening') },
-    { at: 0.3, text: t('splash.statusDrawing') },
-    { at: 0.62, text: t('splash.statusShuffling') },
-    { at: 0.88, text: t('splash.statusReady') }
-  ];
+  function startLoading() {
+    if (loadingStarted || finished) return;
+    loadingStarted = true;
 
-  messages.forEach((message) => {
-    timers.push(
-      window.setTimeout(() => {
-        if (status) status.textContent = message.text;
-      }, message.at * DURATION)
-    );
-  });
-
-  timers.push(window.setTimeout(goToMenu, DURATION));
-
-  const start = performance.now();
-  const progressTicker = window.setInterval(() => {
-    const progress = Math.min(100, ((performance.now() - start) / DURATION) * 100);
-    loader.setAttribute('aria-valuenow', String(Math.round(progress)));
-
-    if (progress >= 100) {
-      window.clearInterval(progressTicker);
+    // A barra é animada em CSS: reinicia para acompanhar os 7 s de carga.
+    if (loaderFill) {
+      loaderFill.style.animation = 'none';
+      void loaderFill.offsetWidth;
+      loaderFill.style.animation = '';
     }
-  }, 120);
+
+    const messages = [
+      { at: 0, text: t('splash.statusSharpening') },
+      { at: 0.3, text: t('splash.statusDrawing') },
+      { at: 0.62, text: t('splash.statusShuffling') },
+      { at: 0.88, text: t('splash.statusReady') }
+    ];
+
+    messages.forEach((message) => {
+      timers.push(
+        window.setTimeout(() => {
+          if (status) status.textContent = message.text;
+        }, message.at * DURATION)
+      );
+    });
+
+    timers.push(window.setTimeout(goToMenu, DURATION));
+
+    const start = performance.now();
+    progressTicker = window.setInterval(() => {
+      const progress = Math.min(100, ((performance.now() - start) / DURATION) * 100);
+      loader.setAttribute('aria-valuenow', String(Math.round(progress)));
+
+      if (progress >= 100) {
+        window.clearInterval(progressTicker);
+      }
+    }, 120);
+  }
+
+  // Rede de segurança: se o vídeo não terminar (ou falhar), o ecrã de
+  // carga arranca na mesma.
+  const introGuard = window.setTimeout(endIntro, INTRO_MAX_MS);
+
+  function endIntro() {
+    if (introEnded) return;
+    introEnded = true;
+    window.clearTimeout(introGuard);
+
+    if (introVideo) {
+      try {
+        introVideo.pause();
+      } catch (error) {
+        /* ignorar */
+      }
+    }
+
+    if (intro) {
+      intro.classList.add('is-leaving');
+      timers.push(
+        window.setTimeout(() => {
+          intro.classList.add('is-hidden');
+        }, 500)
+      );
+    }
+
+    startLoading();
+  }
+
+  function playIntro() {
+    if (!intro || !introVideo) {
+      window.clearTimeout(introGuard);
+      startLoading();
+      return;
+    }
+
+    let attempt;
+
+    try {
+      attempt = introVideo.play();
+    } catch (error) {
+      endIntro();
+      return;
+    }
+
+    if (attempt && typeof attempt.catch === 'function') {
+      attempt.catch(function () {
+        // Autoplay com som bloqueado pelo navegador: tenta sem áudio.
+        try {
+          introVideo.muted = true;
+        } catch (error) {
+          /* ignorar */
+        }
+
+        let retry;
+        try {
+          retry = introVideo.play();
+        } catch (error) {
+          endIntro();
+          return;
+        }
+
+        if (retry && typeof retry.catch === 'function') {
+          retry.catch(function () {
+            endIntro();
+          });
+        }
+      });
+    }
+  }
+
+  if (intro) {
+    // Clique no vídeo salta a abertura e segue para o ecrã de carga.
+    intro.addEventListener('click', endIntro);
+  }
+
+  if (introVideo) {
+    introVideo.addEventListener('ended', endIntro);
+    introVideo.addEventListener('error', endIntro);
+  }
 
   if (skip) {
     skip.addEventListener('click', goToMenu);
@@ -64,7 +164,15 @@
   document.addEventListener('keydown', (event) => {
     if (event.key === 'Enter' || event.key === ' ' || event.key === 'Escape') {
       event.preventDefault();
+
+      if (!introEnded) {
+        endIntro();
+        return;
+      }
+
       goToMenu();
     }
   });
+
+  playIntro();
 })();

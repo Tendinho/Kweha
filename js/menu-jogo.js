@@ -516,6 +516,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
     if (liveProgress) liveProgress.classList.remove('hidden');
     playSound('start');
+    if (window.SoundManager) window.SoundManager.startMusic();
     updateScoreboard();
     startRound();
   }
@@ -1143,6 +1144,8 @@ document.addEventListener('DOMContentLoaded', function () {
     clearInterval(timerInterval);
     stopTypingSound();
     gameActive = false;
+
+    if (window.SoundManager) window.SoundManager.stopMusic();
 
     localStorage.setItem('gameResults', JSON.stringify(players));
     clearOfflineState();

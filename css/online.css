@@ -1054,3 +1054,81 @@
 .tournament-eliminated-list {
   opacity: 0.85;
 }
+
+/* ============================================================
+   Loader do canto inferior direito
+   Video do Kweha a rodar enquanto o jogo espera: ligação, sala,
+   espera por outros jogadores, votos ou resultado. O anel usa as
+   cores do tema escolhido (variáveis --accent do tema activo).
+   ============================================================ */
+
+.corner-loader {
+  position: fixed;
+  right: clamp(12px, 2.4vw, 24px);
+  /* Acima do botão de chat, que também fica no canto inferior direito. */
+  bottom: calc(70px + env(safe-area-inset-bottom));
+  z-index: 96;
+  width: clamp(74px, 11vw, 112px);
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 50%;
+  background: rgba(11, 16, 36, 0.9);
+  box-shadow: 0 12px 26px rgba(0, 0, 0, 0.4);
+  pointer-events: none;
+  animation: corner-loader-in 0.28s var(--ease-pop) both;
+}
+
+.corner-loader video {
+  width: 78%;
+  height: 78%;
+  object-fit: contain;
+  border-radius: 50%;
+  background: transparent;
+}
+
+/* Anel a rodar com as cores do tema activo. */
+.corner-loader::before {
+  content: '';
+  position: absolute;
+  inset: -5px;
+  border: 4px solid transparent;
+  border-top-color: var(--accent);
+  border-right-color: var(--accent-2);
+  border-bottom-color: var(--accent-3, var(--accent));
+  border-radius: 50%;
+  box-shadow: 0 0 14px rgba(255, 122, 24, 0.5);
+  box-shadow: 0 0 14px color-mix(in srgb, var(--accent) 55%, transparent);
+  animation: corner-loader-spin 1.05s linear infinite;
+}
+
+/* O contador de respostas ocupa o mesmo canto: cede o lugar. */
+.corner-loader:not(.hidden) ~ .live-progress {
+  display: none;
+}
+
+@keyframes corner-loader-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes corner-loader-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.9);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (max-width: 720px) {
+  .corner-loader {
+    /* Fica acima da barra de botões fixa em baixo. */
+    bottom: calc(96px + env(safe-area-inset-bottom));
+    width: clamp(66px, 17vw, 92px);
+  }
+}

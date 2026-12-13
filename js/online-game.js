@@ -125,6 +125,9 @@ document.addEventListener('DOMContentLoaded', function () {
   const connectionContinueBtn = document.getElementById('connection-continue-btn');
   const connectionLeaveBtn = document.getElementById('connection-leave-btn');
 
+  const cornerLoader = document.getElementById('corner-loader');
+  const cornerLoaderVideo = cornerLoader ? cornerLoader.querySelector('video') : null;
+
   const chatToggle = document.getElementById('chat-toggle');
   const chatPanel = document.getElementById('chat-panel');
   const chatCloseBtn = document.getElementById('chat-close');
@@ -3223,6 +3226,8 @@ document.addEventListener('DOMContentLoaded', function () {
     enableInputs(canPlay);
     sendMyProgress();
 
+    if (window.SoundManager) window.SoundManager.startMusic();
+
     if (canPlay) {
       const firstInput = categoryInputs.querySelector('input');
       if (firstInput) {
@@ -3395,7 +3400,95 @@ document.addEventListener('DOMContentLoaded', function () {
     currentLetterDisplay.classList.add('is-dealing');
   }
 
+  // Loader do canto inferior direito (video do Kweha): aparece sempre que
+  // o jogo está à espera de alguma coisa — ligação, sala, outros jogadores,
+  // votos ou resultado do anfitrião. Nunca aparece em erros.
+  function syncCornerLoader() {
+    if (!cornerLoader) return;
+
+    const overlayWaiting = Boolean(
+      overlay &&
+        !overlay.classList.contains('hidden') &&
+        statusEl &&
+        !statusEl.classList.contains('is-error')
+    );
+
+    const bannerWaiting = Boolean(
+      connectionBanner && !connectionBanner.classList.contains('hidden')
+    );
+
+    // Já enviei as minhas respostas e a ronda continua: espero pelos outros.
+    const roundWaiting = Boolean(roundActive && !votingActive && submitted.has(myId));
+
+    // Já votei e ainda faltam votos dos outros jogadores.
+    const voteWaiting = Boolean(votingActive && votesSubmitted && !isSpectator);
+
+    const show = overlayWaiting || bannerWaiting || roundWaiting || voteWaiting;
+
+    cornerLoader.classList.toggle('hidden', !show);
+
+    if (!cornerLoaderVideo) return;
+
+    if (show) {
+      const playAttempt = cornerLoaderVideo.play();
+
+      if (playAttempt && typeof playAttempt.catch === 'function') {
+        playAttempt.catch(function () {
+          /* autoplay bloqueado: fica o cartaz do video */
+        });
+      }
+    } else if (!cornerLoaderVideo.paused) {
+      cornerLoaderVideo.pause();
+    }
+  }
+
+  // O video do Kweha tem ~0,8 s de vazio no início e no fim de cada volta
+  // (7 s no total). Saltamos esses trechos para o logótipo estar sempre
+  // visível enquanto o jogo espera.
+  function skipBlankLogoFrames() {
+    if (!cornerLoaderVideo) return;
+
+    try {
+      const time = cornerLoaderVideo.currentTime;
+
+      if (time >= 6.6 || time < 0.5) {
+        cornerLoaderVideo.currentTime = 0.55;
+      }
+    } catch (error) {
+      /* video ainda não pronto para procurar */
+    }
+  }
+
+  // O overlay e o banner de ligação aparecem e desaparecem em muitos
+  // sítios: observa-lhes a classe para manter o loader em dia.
+  if (window.MutationObserver && cornerLoader) {
+    const cornerLoaderObserver = new MutationObserver(syncCornerLoader);
+
+    if (overlay) {
+      cornerLoaderObserver.observe(overlay, {
+        attributes: true,
+        attributeFilter: ['class']
+      });
+    }
+
+    if (connectionBanner) {
+      cornerLoaderObserver.observe(connectionBanner, {
+        attributes: true,
+        attributeFilter: ['class']
+      });
+    }
+  }
+
+  if (cornerLoaderVideo) {
+    cornerLoaderVideo.addEventListener('timeupdate', skipBlankLogoFrames);
+  }
+
   function updateRoundHint() {
+    renderRoundHint();
+    syncCornerLoader();
+  }
+
+  function renderRoundHint() {
     if (!turnHint) return;
 
     if (votingActive) {
@@ -4402,6 +4495,7 @@ document.addEventListener('DOMContentLoaded', function () {
     });
 
     votesSubmitted = true;
+    syncCornerLoader();
     if (votingStatusEl) votingStatusEl.textContent = tr('online.votesSent');
     if (votingSubmitBtn) {
       votingSubmitBtn.disabled = true;
@@ -5232,6 +5326,7 @@ document.addEventListener('DOMContentLoaded', function () {
     gameOver = true;
     roundActive = false;
     stopTypingSound();
+    if (window.SoundManager) window.SoundManager.stopMusic();
     clearInterval(timerInterval);
     clearTimeout(finishTimer);
     stopVoiceChat();
@@ -5352,6 +5447,8 @@ document.addEventListener('DOMContentLoaded', function () {
     if (!(await askSurrender('online.surrenderConfirm'))) {
       return;
     }
+
+    if (window.SoundManager) window.SoundManager.stopMusic();
 
     if (isHost) {
       if (tournament && roundActive && tournament.current && isMatchParticipant(myId)) {
@@ -6308,6 +6405,7 @@ document.addEventListener('DOMContentLoaded', function () {
   function leaveOnline() {
     if (window.SoundManager) {
       window.SoundManager.play('button');
+      window.SoundManager.stopMusic();
     }
 
     leaving = true;
@@ -6367,4 +6465,7 @@ document.addEventListener('DOMContentLoaded', function () {
     typingTimer = null;
     if (window.SoundManager) window.SoundManager.stopLoop('typing');
   }
+
+  // Estado inicial do loader depois de toda a arranque da página.
+  syncCornerLoader();
 });

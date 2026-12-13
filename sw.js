@@ -5,7 +5,7 @@
 
 'use strict';
 
-const CACHE_NAME = 'kweha-v11';
+const CACHE_NAME = 'kweha-v12';
 const CORE_ASSETS = [
   '/',
   '/login',
@@ -60,7 +60,8 @@ const CORE_ASSETS = [
   '/assets/sounds/SFX - Lápis Escrevendo.mp3',
   '/assets/sounds/14- Sino Escola.mp3',
   '/assets/sounds/Es Tu Mesmo.mp3',
-  '/assets/sounds/Ta picar (eiii).mp3'
+  '/assets/sounds/Ta picar (eiii).mp3',
+  '/assets/sounds/Musica de Jogo.mp3'
 ];
 
 const MEDIA_PATTERN = /\.(?:webm|mp4)$/i;

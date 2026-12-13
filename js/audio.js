@@ -22,6 +22,10 @@
     lose: '/assets/sounds/Ta picar (eiii).mp3'
   };
 
+  // Música de fundo da partida: toca sempre a 50% para não atrapalhar.
+  const MUSIC_SOURCE = '/assets/sounds/Musica de Jogo.mp3';
+  const MUSIC_VOLUME = 0.5;
+
   const ICONS = {
     on: '<svg class="icon" aria-hidden="true"><use href="/assets/icons/sprite.svg#i-sound-on"></use></svg>',
     off: '<svg class="icon" aria-hidden="true"><use href="/assets/icons/sprite.svg#i-sound-off"></use></svg>'
@@ -128,6 +132,57 @@
     });
   }
 
+  let musicAudio = null;
+  let musicWanted = false;
+
+  function startMusic() {
+    musicWanted = true;
+
+    if (!settings.soundEnabled) return;
+
+    if (!musicAudio) {
+      musicAudio = new Audio(MUSIC_SOURCE);
+      musicAudio.preload = 'auto';
+      musicAudio.loop = true;
+    }
+
+    musicAudio.volume = MUSIC_VOLUME;
+
+    if (!musicAudio.paused) return;
+
+    try {
+      const promise = musicAudio.play();
+      if (promise && typeof promise.catch === 'function') {
+        promise.catch(() => {});
+      }
+    } catch (error) {
+      /* reprodução bloqueada pelo navegador */
+    }
+  }
+
+  function stopMusic() {
+    musicWanted = false;
+
+    if (!musicAudio) return;
+
+    try {
+      musicAudio.pause();
+      musicAudio.currentTime = 0;
+    } catch (error) {
+      /* ignorar */
+    }
+  }
+
+  function pauseMusic() {
+    if (!musicAudio) return;
+
+    try {
+      musicAudio.pause();
+    } catch (error) {
+      /* ignorar */
+    }
+  }
+
   function updateToggle() {
     if (!toggleButton) return;
 
@@ -150,6 +205,9 @@
 
     if (!settings.soundEnabled) {
       stopAllLoops();
+      pauseMusic();
+    } else if (musicWanted) {
+      startMusic();
     }
 
     return { ...settings };
@@ -193,6 +251,9 @@
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
       stopAllLoops();
+      pauseMusic();
+    } else if (musicWanted && settings.soundEnabled) {
+      startMusic();
     }
   });
 
@@ -200,6 +261,8 @@
     play,
     startLoop,
     stopLoop,
+    startMusic,
+    stopMusic,
     getSettings: () => ({ ...settings }),
     setSettings,
     get soundEnabled() {
