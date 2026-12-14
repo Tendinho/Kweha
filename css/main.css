@@ -1135,10 +1135,6 @@ html[data-theme-tone='dark'] .social-link {
   filter: saturate(0.7);
 }
 
-.install-login-btn {
-  margin-top: 10px;
-}
-
 .install-modal {
   position: fixed;
   inset: 0;
@@ -1197,7 +1193,4 @@ html[data-theme-tone='dark'] .social-link {
   gap: 10px;
 }
 
-.login-card .install-login-btn {
-  background: linear-gradient(180deg, #2fd18b, #0f8a5b);
-  color: #fff;
-}
+

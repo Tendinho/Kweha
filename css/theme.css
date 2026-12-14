@@ -1126,8 +1126,7 @@ html[data-theme='angola'] .btn-ghost {
   border-color: rgba(249, 214, 22, 0.4);
 }
 
-html[data-theme='angola'] .install-btn,
-html[data-theme='angola'] .login-card .install-login-btn {
+html[data-theme='angola'] .install-btn {
   background: linear-gradient(180deg, #ce1126, #8f0a19);
   color: #ffffff;
 }

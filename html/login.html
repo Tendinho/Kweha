@@ -18,9 +18,11 @@
   <link rel="stylesheet" href="/css/login.css" />
   <link rel="stylesheet" href="/css/theme.css?v=20261208a" />
 </head>
-<body>
+<body data-music>
   <main class="notebook-page login-notebook">
     <div class="page login-page">
+      <div class="page-particles" aria-hidden="true"></div>
+
       <header class="top-bar">
         <button class="btn-back" id="back-to-menu" type="button">
           <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -32,6 +34,18 @@
       </header>
 
       <section class="login-header">
+        <div class="login-logo" aria-hidden="true">
+          <video
+            src="/assets/video/kweha-logo.webm"
+            poster="/assets/images/kweha-logo.png"
+            autoplay
+            muted
+            loop
+            playsinline
+            preload="auto"
+            disablepictureinpicture
+          ></video>
+        </div>
         <span class="eyebrow" data-i18n="login.eyebrow">A tua conta</span>
         <h1 class="screen-title centered" data-i18n="login.title">Entrar no Kweha</h1>
         <p class="subtitle" data-i18n="login.subtitle">Guarda o teu nome e prepara o modo online com amigos.</p>
@@ -156,10 +170,6 @@
 
         <button class="btn btn-ghost btn-block" id="guest-login" type="button" data-i18n="login.guest">
           Continuar como convidado
-        </button>
-
-        <button class="btn btn-primary btn-block install-login-btn" id="install-app-btn" type="button" data-install-app>
-          <span data-install-label data-i18n="install.button">Instalar app</span>
         </button>
 
         <button class="btn btn-danger btn-block hidden" id="logout-btn" type="button" data-i18n="login.logout">

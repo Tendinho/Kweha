@@ -30,6 +30,7 @@
 }
 
 .login-card {
+  position: relative;
   width: min(520px, 100%);
   padding: clamp(22px, 3.4vw, 34px);
   border: 3px solid rgba(16, 42, 67, 0.12);
@@ -43,6 +44,22 @@
     linear-gradient(165deg, #ffffff, #fff8e6);
   box-shadow: 0 10px 0 rgba(16, 42, 67, 0.08), 0 26px 50px rgba(16, 42, 67, 0.18);
   animation: pop-in 0.4s var(--ease-pop) both;
+}
+
+/* Fita adesiva por cima do cartão: reforça o aspeto de caderno. */
+.login-card::before {
+  content: '';
+  position: absolute;
+  top: -15px;
+  left: 50%;
+  width: 138px;
+  height: 30px;
+  transform: translateX(-50%) rotate(-2.5deg);
+  background: color-mix(in srgb, var(--accent) 30%, rgba(255, 253, 244, 0.94));
+  border: 1px dashed rgba(16, 42, 67, 0.24);
+  border-radius: 4px;
+  box-shadow: 0 4px 10px rgba(16, 42, 67, 0.16);
+  pointer-events: none;
 }
 
 .logged-user {
@@ -145,9 +162,9 @@
 }
 
 .auth-tab.ativo {
-  background: var(--white);
-  color: var(--navy);
-  box-shadow: 0 3px 0 rgba(16, 42, 67, 0.12);
+  background: linear-gradient(160deg, var(--accent), var(--accent-2));
+  color: var(--white);
+  box-shadow: 0 3px 0 rgba(16, 42, 67, 0.22);
 }
 
 .auth-form {
@@ -341,4 +358,101 @@
   color: var(--ink-soft, #52606d);
   font-size: 0.86rem;
   line-height: 1.45;
+}
+
+/* ============================================================
+   Logotipo animado do Kweha
+   ============================================================ */
+
+.login-logo {
+  display: block;
+  width: clamp(78px, 13vh, 130px);
+  aspect-ratio: 1;
+  margin-bottom: 2px;
+  animation: login-logo-in 0.55s var(--ease-pop) both;
+}
+
+.login-logo video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: transparent;
+  filter: drop-shadow(0 10px 16px rgba(16, 42, 67, 0.22));
+  animation: login-logo-float 3.6s 0.55s ease-in-out infinite;
+}
+
+@keyframes login-logo-in {
+  from {
+    opacity: 0;
+    transform: translateY(-14px) scale(0.9);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes login-logo-float {
+  0%,
+  100% {
+    transform: translateY(0) rotate(0deg);
+  }
+  50% {
+    transform: translateY(-9px) rotate(-2deg);
+  }
+}
+
+/* ============================================================
+   Detalhes de interação
+   ============================================================ */
+
+/* O rótulo acende quando o campo está ativo. */
+.auth-field:focus-within .auth-label {
+  color: var(--accent-2);
+}
+
+.auth-field:focus-within .input {
+  transform: translateY(-1px);
+}
+
+/* "ou" / "sem conta" em pastilha. */
+.login-divider span {
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: rgba(16, 42, 67, 0.06);
+}
+
+/* Convidado: ação alternativa, com tracejado para diferenciar
+   das ações principais (Entrar / Criar conta). */
+#guest-login {
+  border: 2px dashed rgba(16, 42, 67, 0.32);
+  background: rgba(255, 255, 255, 0.78);
+}
+
+#guest-login:hover {
+  border-color: var(--accent);
+  background: var(--white);
+}
+
+/* Entrar com Google ganha a cor da marca ao passar o rato. */
+.provider-btn.google:hover:not(:disabled) {
+  border-color: #4285f4;
+  box-shadow: 0 8px 0 rgba(66, 133, 244, 0.18);
+}
+
+@media (max-width: 480px) {
+  .login-logo {
+    width: clamp(72px, 14vh, 104px);
+  }
+
+  .login-card::before {
+    top: -13px;
+    width: 112px;
+    height: 26px;
+  }
+
+  .login-header {
+    gap: 8px;
+  }
 }
