@@ -268,6 +268,13 @@
   justify-content: center;
 }
 
+/* Os botões flutuantes de som e tema são redundantes nesta página:
+   as definições já estão aqui dentro. */
+.page-options .sound-toggle,
+.page-options .theme-toggle {
+  display: none;
+}
+
 /* ---------- Janelas de Termos e Sobre ---------- */
 
 .info-modal-body {

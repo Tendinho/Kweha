@@ -161,6 +161,25 @@
     skip.addEventListener('click', goToMenu);
   }
 
+  // O vídeo do Kweha tem ~0,8 s de vazio no início e no fim de cada
+  // volta (7 s no total). Saltamos esses trechos para a animação
+  // ficar viva em loop até a tela terminar de carregar.
+  const logoVideo = document.querySelector('.splash-video video');
+
+  if (logoVideo) {
+    logoVideo.addEventListener('timeupdate', function () {
+      try {
+        const time = logoVideo.currentTime;
+
+        if (time >= 6.6 || time < 0.5) {
+          logoVideo.currentTime = 0.55;
+        }
+      } catch (error) {
+        /* vídeo ainda não pronto para procurar */
+      }
+    });
+  }
+
   document.addEventListener('keydown', (event) => {
     if (event.key === 'Enter' || event.key === ' ' || event.key === 'Escape') {
       event.preventDefault();

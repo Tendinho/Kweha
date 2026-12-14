@@ -5,7 +5,6 @@
 document.addEventListener('DOMContentLoaded', function () {
   const playVsComputerBtn = document.getElementById('play-vs-computer');
   const playMultiplayerBtn = document.getElementById('play-multiplayer');
-  const settingsBtn = document.getElementById('settings-btn');
   const sideSettingsBtn = document.getElementById('side-settings-btn');
   const exitBtn = document.getElementById('exit-btn');
   const userButton = document.getElementById('user-button');
@@ -694,11 +693,6 @@ document.addEventListener('DOMContentLoaded', function () {
     localStorage.setItem('gameMode', 'online');
     localStorage.setItem('onlineRole', 'host');
     window.location.href = '/setup';
-  });
-
-  settingsBtn.addEventListener('click', function () {
-    playButtonSound();
-    window.location.href = '/options';
   });
 
   if (sideSettingsBtn) {

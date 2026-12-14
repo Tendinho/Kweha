@@ -45,6 +45,51 @@ document.addEventListener('DOMContentLoaded', function () {
     onlineNote.classList.remove('hidden');
   }
 
+  // Em multiplayer, o anfitrião escolhe as categorias enquanto espera
+  // pelos outros jogadores: mostra o loader do Kweha no canto inferior
+  // direito (mesmo vídeo/anéis do ecrã de jogo).
+  const cornerLoader = document.getElementById('corner-loader');
+  const cornerLoaderVideo = cornerLoader ? cornerLoader.querySelector('video') : null;
+
+  function syncCornerLoader() {
+    if (!cornerLoader) return;
+
+    const show = gameMode === 'online';
+    cornerLoader.classList.toggle('hidden', !show);
+
+    if (!cornerLoaderVideo) return;
+
+    if (show) {
+      const playAttempt = cornerLoaderVideo.play();
+
+      if (playAttempt && typeof playAttempt.catch === 'function') {
+        playAttempt.catch(function () {
+          /* autoplay bloqueado: fica o cartaz do vídeo */
+        });
+      }
+    } else if (!cornerLoaderVideo.paused) {
+      cornerLoaderVideo.pause();
+    }
+  }
+
+  syncCornerLoader();
+
+  // O vídeo tem ~0,8 s de vazio no início e no fim de cada volta:
+  // salta-os para o logótipo estar sempre visível.
+  if (cornerLoaderVideo) {
+    cornerLoaderVideo.addEventListener('timeupdate', function () {
+      try {
+        const time = cornerLoaderVideo.currentTime;
+
+        if (time >= 6.6 || time < 0.5) {
+          cornerLoaderVideo.currentTime = 0.55;
+        }
+      } catch (error) {
+        /* vídeo ainda não pronto para procurar */
+      }
+    });
+  }
+
   if (gameMode === 'computer' && difficultyPanel) {
     difficultyPanel.classList.remove('hidden');
     applyDifficultyToDOM();

@@ -143,11 +143,13 @@ html[data-theme-tone='dark'] .side-quick-btn:hover {
 .menu-logo {
   display: block;
   width: auto;
-  height: clamp(92px, 15vh, 168px);
-  max-width: min(46vw, 220px);
+  height: clamp(106px, 17vh, 192px);
+  max-width: min(54vw, 252px);
   object-fit: contain;
   filter: drop-shadow(0 12px 18px rgba(16, 42, 67, 0.22));
-  animation: menu-logo-in 0.65s var(--ease-pop) both;
+  animation:
+    menu-logo-in 0.65s var(--ease-pop) both,
+    menu-logo-life 3.6s 0.65s ease-in-out infinite;
 }
 
 @keyframes menu-logo-in {
@@ -158,6 +160,20 @@ html[data-theme-tone='dark'] .side-quick-btn:hover {
   to {
     opacity: 1;
     transform: translateY(0) scale(1);
+  }
+}
+
+/* Movimento infinito: flutua e inclina-se suavemente. O ponto de
+   partida (0%) é igual ao fim da entrada para não haver saltos. */
+@keyframes menu-logo-life {
+  0% {
+    transform: translateY(0) scale(1) rotate(0deg);
+  }
+  50% {
+    transform: translateY(-11px) scale(1.035) rotate(-1.8deg);
+  }
+  100% {
+    transform: translateY(0) scale(1) rotate(0deg);
   }
 }
 
@@ -666,8 +682,8 @@ html[data-theme-tone='dark'] .side-quick-btn:hover {
   }
 
   .menu-logo {
-    height: clamp(78px, 13vh, 118px);
-    max-width: 56vw;
+    height: clamp(92px, 15vh, 138px);
+    max-width: 62vw;
   }
 
   .menu-title {
@@ -1021,8 +1037,9 @@ html[data-theme-tone='dark'] .side-quick-btn:hover {
     display: flex;
   }
 
-  #install-app-btn,
-  #exit-btn {
+  /* Sair e Instalar app só em mobile/tablet: na desktop ficam os
+     atalhos laterais (o botão Opções foi removido por redundância). */
+  .action-buttons {
     display: none;
   }
 }

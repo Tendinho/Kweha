@@ -5,7 +5,7 @@
 
 'use strict';
 
-const CACHE_NAME = 'kweha-v14';
+const CACHE_NAME = 'kweha-v15';
 const CORE_ASSETS = [
   '/',
   '/login',
@@ -38,6 +38,7 @@ const CORE_ASSETS = [
   '/js/menu-principal.js',
   '/js/online-game.js',
   '/js/opcoes.js',
+  '/js/orientation.js',
   '/js/player-setup.js',
   '/js/splash.js',
   '/js/storage.js',
