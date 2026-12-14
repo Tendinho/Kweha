@@ -135,33 +135,123 @@
   let musicAudio = null;
   let musicWanted = false;
 
+  /* A música continua de página em página (menu → definições →
+     categorias): a posição atual é guardada em sessionStorage. */
+  const MUSIC_POS_KEY = 'kwehaMusicPos';
+
+  function readMusicPos() {
+    try {
+      const value = Number(sessionStorage.getItem(MUSIC_POS_KEY));
+      return Number.isFinite(value) && value > 0 ? value : 0;
+    } catch (error) {
+      return 0;
+    }
+  }
+
+  function writeMusicPos(value) {
+    try {
+      sessionStorage.setItem(MUSIC_POS_KEY, String(value));
+    } catch (error) {
+      /* armazenamento indisponível */
+    }
+  }
+
+  function ensureMusicAudio() {
+    if (musicAudio) return musicAudio;
+
+    musicAudio = new Audio(MUSIC_SOURCE);
+    musicAudio.preload = 'auto';
+    musicAudio.loop = true;
+
+    // Retoma a posição da página anterior antes de começar a tocar.
+    const resume = function () {
+      const position = readMusicPos();
+      if (position <= 0) return;
+
+      try {
+        if (!musicAudio.duration || position < musicAudio.duration) {
+          musicAudio.currentTime = position;
+        }
+      } catch (error) {
+        /* vídeo/música ainda não pronto para procurar */
+      }
+    };
+
+    if (musicAudio.readyState >= 1) {
+      resume();
+    } else {
+      musicAudio.addEventListener('loadedmetadata', resume, { once: true });
+    }
+
+    // Guarda a posição enquanto toca, para a próxima página continuar.
+    musicAudio.addEventListener('timeupdate', function () {
+      if (musicAudio && !musicAudio.paused) writeMusicPos(musicAudio.currentTime);
+    });
+
+    return musicAudio;
+  }
+
+  /* Se o navegador bloquear o autoplay (sem interação prévia),
+     tenta outra vez no primeiro toque/tecla do utilizador. */
+  let musicRetryHandler = null;
+  const MUSIC_RETRY_EVENTS = ['pointerdown', 'keydown', 'touchstart'];
+
+  function unbindMusicRetry() {
+    if (!musicRetryHandler) return;
+
+    MUSIC_RETRY_EVENTS.forEach(function (type) {
+      document.removeEventListener(type, musicRetryHandler, true);
+    });
+    musicRetryHandler = null;
+  }
+
+  function bindMusicRetry() {
+    if (musicRetryHandler) return;
+
+    musicRetryHandler = function () {
+      if (!musicWanted || !settings.soundEnabled) {
+        unbindMusicRetry();
+        return;
+      }
+
+      startMusic();
+
+      if (musicAudio && !musicAudio.paused) unbindMusicRetry();
+    };
+
+    MUSIC_RETRY_EVENTS.forEach(function (type) {
+      document.addEventListener(type, musicRetryHandler, true);
+    });
+  }
+
   function startMusic() {
     musicWanted = true;
 
     if (!settings.soundEnabled) return;
 
-    if (!musicAudio) {
-      musicAudio = new Audio(MUSIC_SOURCE);
-      musicAudio.preload = 'auto';
-      musicAudio.loop = true;
-    }
+    const audio = ensureMusicAudio();
+    audio.volume = MUSIC_VOLUME;
 
-    musicAudio.volume = MUSIC_VOLUME;
-
-    if (!musicAudio.paused) return;
+    if (!audio.paused) return;
 
     try {
-      const promise = musicAudio.play();
+      const promise = audio.play();
       if (promise && typeof promise.catch === 'function') {
-        promise.catch(() => {});
+        promise.catch(function () {
+          // Autoplay bloqueado: espera por uma interação do utilizador.
+          bindMusicRetry();
+        });
       }
     } catch (error) {
       /* reprodução bloqueada pelo navegador */
+      bindMusicRetry();
     }
   }
 
   function stopMusic() {
     musicWanted = false;
+    writeMusicPos(0);
+    unbindMusicRetry();
 
     if (!musicAudio) return;
 
@@ -273,6 +363,12 @@
   function init() {
     applyVolume();
     buildToggle();
+
+    // Menu, definições e categorias tocam a música do jogo: começa no
+    // menu principal e continua nas outras páginas (via sessionStorage).
+    if (document.body && document.body.hasAttribute('data-music')) {
+      startMusic();
+    }
   }
 
   if (document.readyState === 'loading') {

@@ -534,12 +534,20 @@ svg {
   filter: var(--icon-tint) var(--icon-tint-lift) brightness(1.18);
 }
 
-/* O gear é uma silhueta preta sólida: máscara + cor do tema. */
-.side-quick-btn img[src*='gear'] {
-  filter: none;
+/* O gear é uma silhueta preta sólida (PNG): em vez da imagem, usa-se
+   uma máscara com a cor do tema, tal como os restantes ícones. */
+.side-quick-btn .gear-icon {
+  display: block;
+  width: 24px;
+  height: 24px;
   background-color: var(--accent);
   -webkit-mask: url('/assets/images/gear@High.png') center / contain no-repeat;
   mask: url('/assets/images/gear@High.png') center / contain no-repeat;
+  transition: background-color 0.2s ease;
+}
+
+.side-quick-btn:hover .gear-icon {
+  filter: brightness(1.18);
 }
 
 .social-link:hover {
