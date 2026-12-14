@@ -15,6 +15,58 @@
   justify-content: flex-start;
 }
 
+/* ---------- Ações rápidas (lateral esquerda) ---------- */
+
+.user-block {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.side-quick {
+  display: none;
+  gap: 10px;
+}
+
+.side-quick-btn {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  padding: 0;
+  border: 2px solid rgba(16, 42, 67, 0.12);
+  border-radius: 50%;
+  background: rgba(255, 253, 244, 0.94);
+  cursor: pointer;
+  box-shadow: var(--shadow-card);
+  transition: transform 0.18s var(--ease-pop), background 0.2s;
+}
+
+.side-quick-btn img {
+  width: 24px;
+  height: 24px;
+  object-fit: contain;
+}
+
+.side-quick-btn:hover {
+  transform: translateY(-3px) scale(1.08);
+  background: var(--white);
+}
+
+.side-quick-btn.is-installed {
+  filter: saturate(0.7);
+}
+
+html[data-theme-tone='dark'] .side-quick-btn {
+  background: var(--surface);
+  border-color: var(--border-soft);
+}
+
+html[data-theme-tone='dark'] .side-quick-btn:hover {
+  background: var(--surface-2);
+}
+
 /* ---------- Barra do jogador ---------- */
 
 .user-status {
@@ -202,7 +254,7 @@
 }
 
 .game-mode-btn:hover {
-  transform: translateY(-8px) rotate(-1deg);
+  transform: translateY(-8px) rotate(-1deg) scale(1.03);
   box-shadow:
     0 14px 0 rgba(16, 42, 67, 0.16),
     0 32px 54px rgba(16, 42, 67, 0.28),
@@ -275,6 +327,49 @@
 
 .game-mode-btn:hover .mode-cta svg {
   transform: translateX(2px);
+}
+
+/* ---------- Efeito light sweep ao passar o cursor ---------- */
+
+.game-mode-btn > span {
+  position: relative;
+  z-index: 2;
+}
+
+.game-mode-btn > .mode-sweep {
+  position: absolute;
+  z-index: 1;
+  top: -60%;
+  left: 0;
+  width: 55%;
+  height: 220%;
+  pointer-events: none;
+  background: linear-gradient(
+    100deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.42) 50%,
+    transparent 100%
+  );
+  transform: skewX(-18deg) translateX(-180%);
+  opacity: 0;
+}
+
+.game-mode-btn:hover .mode-sweep {
+  animation: mode-sweep 0.85s ease-out forwards;
+}
+
+@keyframes mode-sweep {
+  0% {
+    opacity: 0;
+    transform: skewX(-18deg) translateX(-180%);
+  }
+  12% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: skewX(-18deg) translateX(420%);
+  }
 }
 
 /* ---------- Ações ---------- */
@@ -917,4 +1012,17 @@
   color: var(--ink-soft);
   font-size: 0.8rem;
   text-align: center;
+}
+
+/* ---------- Desktop: atalhos na lateral esquerda ---------- */
+
+@media (min-width: 781px) {
+  .side-quick {
+    display: flex;
+  }
+
+  #install-app-btn,
+  #exit-btn {
+    display: none;
+  }
 }

@@ -22,18 +22,48 @@
   <main class="notebook-page">
     <div class="page menu-page">
       <header class="top-bar">
-        <div class="user-status">
-          <div class="user-avatar" id="user-avatar" aria-hidden="true">
-            <svg viewBox="0 0 24 24">
-              <use href="/assets/icons/sprite.svg#i-user"></use>
-            </svg>
+        <div class="user-block">
+          <div class="user-status">
+            <div class="user-avatar" id="user-avatar" aria-hidden="true">
+              <svg viewBox="0 0 24 24">
+                <use href="/assets/icons/sprite.svg#i-user"></use>
+              </svg>
+            </div>
+            <div class="user-info">
+              <span class="user-label" id="user-label" data-i18n="menu.userLabel">Jogador</span>
+              <button class="user-button" id="user-button" type="button" data-i18n="common.enter" data-i18n-title="menu.userButtonTitle" title="Entrar ou alterar conta">ENTRAR</button>
+            </div>
           </div>
-          <div class="user-info">
-            <span class="user-label" id="user-label" data-i18n="menu.userLabel">Jogador</span>
-            <button class="user-button" id="user-button" type="button" data-i18n="common.enter" data-i18n-title="menu.userButtonTitle" title="Entrar ou alterar conta">ENTRAR</button>
+
+          <div class="side-quick">
+            <button
+              id="side-install-btn"
+              class="side-quick-btn"
+              type="button"
+              data-install-app
+              data-i18n-aria-label="install.button"
+              aria-label="Instalar app"
+              data-i18n-title="install.buttonTitle"
+              title="Instalar o Kweha neste dispositivo"
+            >
+              <img src="/assets/images/download.png" alt="" />
+            </button>
+            <button
+              id="side-settings-btn"
+              class="side-quick-btn"
+              type="button"
+              data-i18n-aria-label="menu.settings"
+              aria-label="Opções"
+              data-i18n-title="menu.settingsTitle"
+              title="Definições do jogo"
+            >
+              <img src="/assets/images/gear@High.png" alt="" />
+            </button>
           </div>
         </div>
       </header>
+
+      <div class="page-particles" aria-hidden="true"></div>
 
       <section class="menu-hero">
         <img class="menu-logo" src="/assets/images/kweha-logo.png" alt="Kweha" />
@@ -42,6 +72,7 @@
 
       <section class="game-modes" data-i18n-aria-label="menu.modesAria" aria-label="Modos de jogo">
         <button id="play-vs-computer" class="game-mode-btn computer-mode" type="button">
+          <span class="mode-sweep" aria-hidden="true"></span>
           <span class="mode-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24">
               <use href="/assets/icons/sprite.svg#i-monitor"></use>
@@ -58,6 +89,7 @@
         </button>
 
         <button id="play-multiplayer" class="game-mode-btn multiplayer-mode" type="button">
+          <span class="mode-sweep" aria-hidden="true"></span>
           <span class="mode-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24">
               <use href="/assets/icons/sprite.svg#i-users"></use>
@@ -99,6 +131,18 @@
 
     </div>
   </main>
+
+  <aside class="social-rail" aria-label="Redes sociais">
+    <a class="social-link" href="https://www.facebook.com/profile.php?id=100077992772635" target="_blank" rel="noopener noreferrer" aria-label="Facebook" title="Facebook">
+      <img src="/assets/images/Facebook Circled.png" alt="" />
+    </a>
+    <a class="social-link" href="https://www.youtube.com/channel/UCvl_Izy2XEdECkYYiUVGp_g" target="_blank" rel="noopener noreferrer" aria-label="YouTube" title="YouTube">
+      <img src="/assets/images/youtube.png" alt="" />
+    </a>
+    <a class="social-link" href="https://www.instagram.com/mr_tendinho/" target="_blank" rel="noopener noreferrer" aria-label="Instagram" title="Instagram">
+      <img src="/assets/images/Instagram_500px.png" alt="" />
+    </a>
+  </aside>
 
   <script src="/js/storage.js?v=20261126b"></script>
   <script src="/js/i18n.js?v=20261208a"></script>

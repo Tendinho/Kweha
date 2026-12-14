@@ -5,7 +5,7 @@
 
 'use strict';
 
-const CACHE_NAME = 'kweha-v12';
+const CACHE_NAME = 'kweha-v14';
 const CORE_ASSETS = [
   '/',
   '/login',
@@ -29,6 +29,7 @@ const CORE_ASSETS = [
   '/css/winner-screen.css',
   '/js/audio.js',
   '/js/auth.js',
+  '/js/confirm-modal.js',
   '/js/i18n.js',
   '/js/install.js',
   '/js/login.js',
@@ -56,6 +57,11 @@ const CORE_ASSETS = [
   '/assets/icons/maskable-512.png',
   '/assets/icons/apple-touch-icon.png',
   '/assets/images/kweha-logo.png',
+  '/assets/images/Facebook Circled.png',
+  '/assets/images/youtube.png',
+  '/assets/images/Instagram_500px.png',
+  '/assets/images/download.png',
+  '/assets/images/gear@High.png',
   '/assets/sounds/Select.mp3',
   '/assets/sounds/SFX - Lápis Escrevendo.mp3',
   '/assets/sounds/14- Sino Escola.mp3',

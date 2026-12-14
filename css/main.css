@@ -483,6 +483,49 @@ svg {
 }
 
 /* ============================================================
+   Redes sociais (lateral direita, junto aos botões de som/tema)
+   ============================================================ */
+
+.social-rail {
+  position: fixed;
+  top: 142px;
+  right: 20px;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.social-link {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  padding: 0;
+  border: 2px solid rgba(16, 42, 67, 0.12);
+  border-radius: 50%;
+  background: rgba(255, 253, 244, 0.94);
+  box-shadow: var(--shadow-soft);
+  transition: transform 0.2s var(--ease-pop), background 0.2s;
+}
+
+.social-link img {
+  width: 26px;
+  height: 26px;
+  object-fit: contain;
+}
+
+.social-link:hover {
+  transform: translateY(-3px) scale(1.08);
+  background: var(--white);
+}
+
+html[data-theme-tone='dark'] .social-link {
+  background: var(--surface);
+  border-color: var(--border-soft);
+}
+
+/* ============================================================
    Elementos decorativos
    ============================================================ */
 
@@ -617,6 +660,72 @@ svg {
 }
 
 /* ============================================================
+   Transições suaves entre páginas
+   ============================================================ */
+
+@view-transition {
+  navigation: auto;
+}
+
+::view-transition-old(root) {
+  animation: page-leave 0.26s ease both;
+}
+
+::view-transition-new(root) {
+  animation: page-enter 0.4s ease both;
+}
+
+@keyframes page-leave {
+  to {
+    opacity: 0;
+    transform: scale(0.99);
+  }
+}
+
+@keyframes page-enter {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.page {
+  animation: page-enter 0.45s ease both;
+}
+
+/* ============================================================
+   Partículas de fundo (menu e categorias)
+   ============================================================ */
+
+.page-particles {
+  position: absolute;
+  inset: -8% -4%;
+  z-index: -1;
+  pointer-events: none;
+  background-image:
+    radial-gradient(circle, rgba(47, 127, 224, 0.4) 1.6px, transparent 2.2px),
+    radial-gradient(circle, rgba(255, 122, 24, 0.34) 1.6px, transparent 2.2px),
+    radial-gradient(circle, rgba(18, 184, 134, 0.34) 1.4px, transparent 2px);
+  background-size: 168px 168px, 236px 236px, 312px 312px;
+  background-position: 0 0, 64px 48px, 128px 96px;
+  animation: particles-drift 34s ease-in-out infinite alternate;
+  will-change: transform;
+}
+
+@keyframes particles-drift {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(-46px, -34px, 0);
+  }
+}
+
+/* ============================================================
    Acessibilidade
    ============================================================ */
 
@@ -685,6 +794,22 @@ svg {
     height: 44px;
   }
 
+  .social-rail {
+    top: 118px;
+    right: 12px;
+    gap: 8px;
+  }
+
+  .social-link {
+    width: 44px;
+    height: 44px;
+  }
+
+  .social-link img {
+    width: 22px;
+    height: 22px;
+  }
+
   .screen-title.centered::after {
     margin-left: auto;
     margin-right: auto;
@@ -733,6 +858,22 @@ svg {
     right: 18px;
     width: 56px;
     height: 56px;
+  }
+
+  .social-rail {
+    top: 158px;
+    right: 18px;
+    gap: 12px;
+  }
+
+  .social-link {
+    width: 56px;
+    height: 56px;
+  }
+
+  .social-link img {
+    width: 28px;
+    height: 28px;
   }
 }
 

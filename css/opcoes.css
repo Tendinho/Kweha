@@ -268,6 +268,55 @@
   justify-content: center;
 }
 
+/* ---------- Janelas de Termos e Sobre ---------- */
+
+.info-modal-body {
+  display: grid;
+  gap: 12px;
+  margin: 18px 0;
+  max-height: 52vh;
+  overflow-y: auto;
+  padding-right: 6px;
+}
+
+.info-modal-body p {
+  color: var(--ink-soft);
+  font-size: 0.92rem;
+  line-height: 1.55;
+}
+
+.info-creator {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0 0 18px;
+  padding: 14px 16px;
+  border: 2px dashed rgba(16, 42, 67, 0.18);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.7);
+  text-align: center;
+}
+
+.info-creator-label {
+  color: var(--ink-faint);
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.info-creator strong {
+  color: var(--navy);
+  font-family: var(--font-title);
+  font-size: 1.15rem;
+  font-weight: 900;
+}
+
+html[data-theme-tone='dark'] .info-creator {
+  background: var(--surface);
+  border-color: var(--border-soft);
+}
+
 @media (max-width: 760px) {
   .settings-option {
     flex-wrap: wrap;

@@ -182,6 +182,8 @@ document.addEventListener('DOMContentLoaded', function () {
   // levar a penalização de -5 pts (ver resolveStopPenalty).
   let manualStoppers = new Set();
   let submitted = new Set();
+  // Impede que o STOP abra duas janelas de validação ao mesmo tempo.
+  let pendingRequiredConfirm = false;
   let progressByPlayer = {};
   let roundModal = null;
   let votingActive = false;
@@ -3667,20 +3669,87 @@ document.addEventListener('DOMContentLoaded', function () {
     if (!roundActive || submitted.has(myId) || !isTournamentActivePlayer()) return;
 
     const inputs = categoryInputs.querySelectorAll('input');
+
+    if (!autoSubmit && !hasRequiredAnswers()) {
+      // A validação de Nome/País aparece numa janela do jogo (em vez do
+      // confirm() nativo). As respostas ficam travadas enquanto a janela
+      // está aberta e voltam a ser editáveis se o jogador cancelar.
+      if (pendingRequiredConfirm) return;
+
+      pendingRequiredConfirm = true;
+      inputs.forEach(function (input) {
+        input.disabled = true;
+      });
+
+      confirmRequiredMissing().then(function (proceed) {
+        pendingRequiredConfirm = false;
+
+        // A ronda pode ter terminado enquanto a janela estava aberta.
+        if (!roundActive || submitted.has(myId)) return;
+
+        if (!proceed) {
+          inputs.forEach(function (input) {
+            input.disabled = false;
+          });
+          return;
+        }
+
+        if (!isTournamentActivePlayer()) return;
+
+        finishSubmission(false, inputs);
+      });
+
+      return;
+    }
+
+    finishSubmission(autoSubmit, inputs);
+  }
+
+  function hasRequiredAnswers() {
+    const inputs = categoryInputs.querySelectorAll('input');
+
+    // Sem folha de respostas (ou antes da primeira ronda) não há nada a avisar.
+    if (inputs.length === 0) return true;
+
+    const answers = readAnswersFromInputs();
+
+    return ['name', 'country'].every(function (category) {
+      const value = String(answers[category] || '').trim();
+      return value.length > 0 && startsWithLetter(value);
+    });
+  }
+
+  function confirmRequiredMissing() {
+    if (window.STOP_CONFIRM) {
+      return window.STOP_CONFIRM.ask({
+        title: tr('confirm.requiredMissingTitle'),
+        message: tr('online.requiredMissing'),
+        confirmLabel: tr('confirm.sendAnyway'),
+        cancelLabel: tr('common.cancel')
+      });
+    }
+
+    return Promise.resolve(window.confirm(tr('online.requiredMissing')));
+  }
+
+  function confirmSurrenderWithMissing() {
+    if (window.STOP_CONFIRM) {
+      return window.STOP_CONFIRM.ask({
+        title: tr('confirm.surrenderMissingTitle'),
+        message: tr('confirm.surrenderMissing'),
+        confirmLabel: tr('confirm.surrenderAnywayBtn'),
+        cancelLabel: tr('common.cancel'),
+        confirmClass: 'btn-danger'
+      });
+    }
+
+    return Promise.resolve(window.confirm(tr('confirm.surrenderMissing')));
+  }
+
+  function finishSubmission(autoSubmit, inputs) {
     const answers = readAnswersFromInputs();
 
     if (!autoSubmit) {
-      const requiredValid = ['name', 'country'].every(function (category) {
-        const value = String(answers[category] || '').trim();
-        return value.length > 0 && startsWithLetter(value);
-      });
-
-      if (!requiredValid) {
-        const proceed = confirm(tr('online.requiredMissing'));
-
-        if (!proceed) return;
-      }
-
       // Quem carrega em STOP assume o risco: a penalização de -5 pts só é
       // resolvida no fim da ronda e apenas para quem parou manualmente com
       // respostas erradas. Quando o tempo esgota não há penalização.
@@ -5444,7 +5513,13 @@ document.addEventListener('DOMContentLoaded', function () {
 
     playSound('button');
 
-    if (!(await askSurrender('online.surrenderConfirm'))) {
+    // Sem Nome/País preenchidos o jogador é avisado numa janela do jogo e
+    // decide se desiste na mesma ou se continua a jogar.
+    if (hasRequiredAnswers()) {
+      if (!(await askSurrender('online.surrenderConfirm'))) {
+        return;
+      }
+    } else if (!(await confirmSurrenderWithMissing())) {
       return;
     }
 

@@ -100,6 +100,56 @@ document.addEventListener('DOMContentLoaded', function () {
     window.location.href = '/menu';
   });
 
+  /* ---------- Janelas de Termos de utilização e Sobre ---------- */
+
+  const termsModal = document.getElementById('terms-modal');
+  const aboutModal = document.getElementById('about-modal');
+  const openTermsBtn = document.getElementById('open-terms-btn');
+  const openAboutBtn = document.getElementById('open-about-btn');
+  const termsCloseBtn = document.getElementById('terms-close');
+  const aboutCloseBtn = document.getElementById('about-close');
+
+  function openInfoModal(modal) {
+    if (!modal) return;
+    modal.classList.remove('hidden');
+    const firstButton = modal.querySelector('.btn');
+    if (firstButton) firstButton.focus({ preventScroll: true });
+  }
+
+  function closeInfoModal(modal) {
+    if (!modal || modal.classList.contains('hidden')) return;
+    modal.classList.add('hidden');
+  }
+
+  function bindInfoModal(openBtn, modal, closeBtn) {
+    if (!openBtn || !modal) return;
+
+    openBtn.addEventListener('click', function () {
+      if (manager) manager.play('button');
+      openInfoModal(modal);
+    });
+
+    if (closeBtn) {
+      closeBtn.addEventListener('click', function () {
+        if (manager) manager.play('button');
+        closeInfoModal(modal);
+      });
+    }
+
+    modal.addEventListener('click', function (event) {
+      if (event.target === modal) closeInfoModal(modal);
+    });
+  }
+
+  bindInfoModal(openTermsBtn, termsModal, termsCloseBtn);
+  bindInfoModal(openAboutBtn, aboutModal, aboutCloseBtn);
+
+  document.addEventListener('keydown', function (event) {
+    if (event.key !== 'Escape') return;
+    closeInfoModal(termsModal);
+    closeInfoModal(aboutModal);
+  });
+
   function setVolumeValue(value, notify) {
     const volume = Math.max(0, Math.min(1, value));
     volumeSlider.value = volume;
