@@ -24,7 +24,8 @@
 
   // Música de fundo: MainMenu.mp3 no menu, definições e categorias;
   // Musica de Jogo.mp3 durante a partida. Sempre a 50%.
-  const MENU_MUSIC_SOURCE = '/assets/sounds/MainMenu.mp3';
+  // (o ?v= garante que os navegadores/CDN buscam a versão comprimida)
+  const MENU_MUSIC_SOURCE = '/assets/sounds/MainMenu.mp3?v=2';
   const GAME_MUSIC_SOURCE = '/assets/sounds/Musica de Jogo.mp3';
   const MUSIC_VOLUME = 0.5;
 
