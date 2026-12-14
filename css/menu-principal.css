@@ -151,8 +151,11 @@ html[data-theme-tone='dark'] .side-quick-btn:hover {
 .menu-logo {
   display: block;
   width: auto;
-  height: clamp(106px, 17vh, 192px);
-  max-width: min(54vw, 252px);
+  /* O logo é agora o vídeo do Kweha em loop (1080x1080):
+     aspect-ratio mantém a caixa quadrada mesmo antes do vídeo carregar. */
+  aspect-ratio: 1;
+  height: clamp(130px, 21vh, 280px);
+  max-width: min(58vw, 300px);
   object-fit: contain;
   filter: drop-shadow(0 12px 18px rgba(16, 42, 67, 0.22));
   animation:
@@ -690,8 +693,8 @@ html[data-theme-tone='dark'] .side-quick-btn:hover {
   }
 
   .menu-logo {
-    height: clamp(92px, 15vh, 138px);
-    max-width: 62vw;
+    height: clamp(112px, 18vh, 190px);
+    max-width: min(74vw, 220px);
   }
 
   .menu-title {
@@ -768,7 +771,8 @@ html[data-theme-tone='dark'] .side-quick-btn:hover {
   }
 
   .menu-logo {
-    height: clamp(168px, 15vh, 240px);
+    height: clamp(200px, 22vh, 340px);
+    max-width: min(40vw, 380px);
   }
 
   .menu-title {
@@ -812,7 +816,8 @@ html[data-theme-tone='dark'] .side-quick-btn:hover {
   }
 
   .menu-logo {
-    height: 220px;
+    height: clamp(280px, 24vh, 420px);
+    max-width: min(36vw, 460px);
   }
 
   .menu-title {
@@ -824,12 +829,26 @@ html[data-theme-tone='dark'] .side-quick-btn:hover {
   }
 }
 
-/* Ecrãs baixos: telemóveis deitados e tablets em landscape */
-@media (max-height: 620px) and (orientation: landscape) {
+/* Ecrãs baixos: telemóveis deitados e tablets em landscape — e também
+   telemóveis em retrato, onde o CSS do main.css rota o conteúdo para
+   horizontal (nesse modo o espaço útil é a "altura" = 100vw, por isso
+   aqui tudo é calibrado em vmin, que corresponde à altura do ecrã
+   tanto em landscape real como no modo rodado). */
+@media (max-height: 620px) and (orientation: landscape),
+  (orientation: portrait) and (max-width: 600px) and (pointer: coarse) {
   .menu-page {
-    gap: 12px;
-    padding-top: 16px;
-    padding-bottom: 18px;
+    /* No modo rodado o 100svh excederia o ecrã e obrigaria a scrollar. */
+    min-height: 0;
+    gap: 10px;
+    padding-top: 14px;
+    padding-bottom: 14px;
+  }
+
+  /* Utilizador e atalhos na mesma linha: poupa altura em ecrãs baixos. */
+  .user-block {
+    flex-direction: row;
+    align-items: center;
+    gap: 10px;
   }
 
   .user-status {
@@ -851,8 +870,8 @@ html[data-theme-tone='dark'] .side-quick-btn:hover {
   }
 
   .menu-logo {
-    height: clamp(56px, 12vh, 88px);
-    max-width: 26vw;
+    height: clamp(84px, 28vmin, 150px);
+    max-width: min(54vmin, 170px);
   }
 
   .menu-title {

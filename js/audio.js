@@ -22,8 +22,10 @@
     lose: '/assets/sounds/Ta picar (eiii).mp3'
   };
 
-  // Música de fundo da partida: toca sempre a 50% para não atrapalhar.
-  const MUSIC_SOURCE = '/assets/sounds/Musica de Jogo.mp3';
+  // Música de fundo: MainMenu.mp3 no menu, definições e categorias;
+  // Musica de Jogo.mp3 durante a partida. Sempre a 50%.
+  const MENU_MUSIC_SOURCE = '/assets/sounds/MainMenu.mp3';
+  const GAME_MUSIC_SOURCE = '/assets/sounds/Musica de Jogo.mp3';
   const MUSIC_VOLUME = 0.5;
 
   const ICONS = {
@@ -136,10 +138,18 @@
   let musicWanted = false;
 
   /* A música continua de página em página (menu → definições →
-     categorias): a posição atual é guardada em sessionStorage. */
+     categorias): a posição atual é guardada em sessionStorage.
+     Só as páginas com data-music (MainMenu) gerem a posição — a
+     partida usa outra faixa e recomeça de cada vez. */
   const MUSIC_POS_KEY = 'kwehaMusicPos';
 
+  function isMusicPage() {
+    return Boolean(document.body && document.body.hasAttribute('data-music'));
+  }
+
   function readMusicPos() {
+    if (!isMusicPage()) return 0;
+
     try {
       const value = Number(sessionStorage.getItem(MUSIC_POS_KEY));
       return Number.isFinite(value) && value > 0 ? value : 0;
@@ -149,6 +159,8 @@
   }
 
   function writeMusicPos(value) {
+    if (!isMusicPage()) return;
+
     try {
       sessionStorage.setItem(MUSIC_POS_KEY, String(value));
     } catch (error) {
@@ -159,7 +171,10 @@
   function ensureMusicAudio() {
     if (musicAudio) return musicAudio;
 
-    musicAudio = new Audio(MUSIC_SOURCE);
+    // MainMenu no menu/definições/categorias, Musica de Jogo na partida.
+    const source = isMusicPage() ? MENU_MUSIC_SOURCE : GAME_MUSIC_SOURCE;
+
+    musicAudio = new Audio(source);
     musicAudio.preload = 'auto';
     musicAudio.loop = true;
 
@@ -232,13 +247,36 @@
     const audio = ensureMusicAudio();
     audio.volume = MUSIC_VOLUME;
 
-    if (!audio.paused) return;
+    // Já está a tocar (possivelmente em mudo): garante som.
+    if (!audio.paused) {
+      audio.muted = false;
+      return;
+    }
+
+    function unmute() {
+      audio.muted = false;
+    }
 
     try {
       const promise = audio.play();
       if (promise && typeof promise.catch === 'function') {
-        promise.catch(function () {
-          // Autoplay bloqueado: espera por uma interação do utilizador.
+        promise.then(unmute).catch(function () {
+          // Autoplay com som bloqueado (sem interação prévia):
+          // tenta em mudo — é permitido — e desmuta no primeiro
+          // toque/tecla do utilizador.
+          audio.muted = true;
+
+          let mutedPlay = null;
+          try {
+            mutedPlay = audio.play();
+          } catch (error) {
+            /* reprodução recusada */
+          }
+
+          if (mutedPlay && typeof mutedPlay.then === 'function') {
+            mutedPlay.then(unmute).catch(function () {});
+          }
+
           bindMusicRetry();
         });
       }
@@ -258,6 +296,7 @@
     try {
       musicAudio.pause();
       musicAudio.currentTime = 0;
+      musicAudio.muted = false;
     } catch (error) {
       /* ignorar */
     }
