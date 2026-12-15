@@ -17,7 +17,8 @@
   <link rel="stylesheet" href="/css/main.css" />
   <link rel="stylesheet" href="/css/opcoes.css" />
   <link rel="stylesheet" href="/css/menu-jogo.css" />
-  <link rel="stylesheet" href="/css/theme.css?v=20261208a" />
+  <link rel="stylesheet" href="/css/theme.css?v=20261215b" />
+  <link rel="stylesheet" href="/css/motion.css?v=20261215b" />
 </head>
 <body class="page-options" data-music>
   <main class="notebook-page">
@@ -158,6 +159,36 @@
           <div class="settings-label">
             <span class="settings-icon" aria-hidden="true">
               <svg viewBox="0 0 24 24">
+                <use href="/assets/icons/sprite.svg#i-pencil"></use>
+              </svg>
+            </span>
+            <div>
+              <span data-i18n="options.eula">Termos de Serviço (EULA)</span>
+            </div>
+          </div>
+
+          <button class="language-option" id="open-eula-btn" type="button" data-i18n="options.readMore">Ler</button>
+        </section>
+
+        <section class="settings-option">
+          <div class="settings-label">
+            <span class="settings-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24">
+                <use href="/assets/icons/sprite.svg#i-lock"></use>
+              </svg>
+            </span>
+            <div>
+              <span data-i18n="options.privacy">Política de Privacidade</span>
+            </div>
+          </div>
+
+          <button class="language-option" id="open-privacy-btn" type="button" data-i18n="options.readMore">Ler</button>
+        </section>
+
+        <section class="settings-option">
+          <div class="settings-label">
+            <span class="settings-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24">
                 <use href="/assets/icons/sprite.svg#i-info"></use>
               </svg>
             </span>
@@ -167,6 +198,21 @@
           </div>
 
           <button class="language-option" id="open-about-btn" type="button" data-i18n="options.readMore">Ler</button>
+        </section>
+
+        <section class="settings-option">
+          <div class="settings-label">
+            <span class="settings-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24">
+                <use href="/assets/icons/sprite.svg#i-users"></use>
+              </svg>
+            </span>
+            <div>
+              <span data-i18n="options.a11y">Acessibilidade</span>
+            </div>
+          </div>
+
+          <button class="language-option" id="open-a11y-btn" type="button" data-i18n="options.readMore">Ler</button>
         </section>
       </div>
 
@@ -205,6 +251,50 @@
           </div>
         </div>
       </div>
+
+      <div class="game-modal hidden" id="eula-modal" role="dialog" aria-modal="true" aria-labelledby="eula-modal-title">
+        <div class="game-modal-card info-modal-card">
+          <h2 class="game-modal-title" id="eula-modal-title" data-i18n="options.eula">Termos de Serviço (EULA)</h2>
+          <div class="info-modal-body">
+            <p data-i18n="eula.p1">Licença: o Kweha é licenciado para uso pessoal e gratuito. Não podes copiar, revender, distribuir nem criar trabalhos derivados a partir do jogo ou dos seus conteúdos.</p>
+            <p data-i18n="eula.p2">Conta: és responsável pela tua conta, pela tua palavra-passe e por tudo o que acontece com ela. Não partilhes as tuas credenciais com ninguém.</p>
+            <p data-i18n="eula.p3">Riscos jurídicos: usas o jogo por tua conta e risco. Na máxima medida permitida pela lei, o criador não se responsabiliza por danos indirectos, perda de dados ou interrupções do serviço. Estes termos regem-se pela lei angolana.</p>
+            <p data-i18n="eula.p4">Suspensão e alterações: contas que violem estes termos podem ser suspensas. Mudanças importantes serão publicadas nesta página com a data de entrada em vigor.</p>
+          </div>
+          <div class="confirm-modal-actions">
+            <button class="btn btn-primary" id="eula-close" type="button" data-i18n="common.close">Fechar</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="game-modal hidden" id="privacy-modal" role="dialog" aria-modal="true" aria-labelledby="privacy-modal-title">
+        <div class="game-modal-card info-modal-card">
+          <h2 class="game-modal-title" id="privacy-modal-title" data-i18n="options.privacy">Política de Privacidade</h2>
+          <div class="info-modal-body">
+            <p data-i18n="privacy.p1">Só dados necessários: recolhemos apenas o mínimo para o jogo funcionar — nome de jogador, estatísticas e definições. Não vendemos os teus dados nem os usamos para publicidade.</p>
+            <p data-i18n="privacy.p2">O que fica guardado: as definições e o nome ficam no teu dispositivo; contas e estatísticas ficam no servidor do Kweha. Podes apagar a tua conta a qualquer momento.</p>
+            <p data-i18n="privacy.p3">Conformidade APD: tratamos os dados de acordo com a Lei de Proteção de Dados Pessoais (Lei n.º 22/11) e as orientações da Autoridade de Proteção de Dados. Tens direito de acesso, retificação, oposição e eliminação dos teus dados.</p>
+            <p data-i18n="privacy.p4">Os teus direitos: para exercer qualquer direito ou esclarecer dúvidas, usa os canais oficiais do Kweha. Respondemos no prazo legal aplicável.</p>
+          </div>
+          <div class="confirm-modal-actions">
+            <button class="btn btn-primary" id="privacy-close" type="button" data-i18n="common.close">Fechar</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="game-modal hidden" id="a11y-modal" role="dialog" aria-modal="true" aria-labelledby="a11y-modal-title">
+        <div class="game-modal-card info-modal-card">
+          <h2 class="game-modal-title" id="a11y-modal-title" data-i18n="options.a11y">Acessibilidade</h2>
+          <div class="info-modal-body">
+            <p data-i18n="a11y.p1">Contraste corrigido: as cores do interface foram ajustadas em todos os temas para que o texto tenha contraste suficiente e seja confortável de ler.</p>
+            <p data-i18n="a11y.p2">Navegação por teclado: percorre o jogo com Tab e Shift+Tab, ativa opções com Enter ou Espaço e fecha janelas com a tecla Esc. O foco fica sempre visível e dentro da janela aberta.</p>
+            <p data-i18n="a11y.p3">Movimento reduzido: se o teu sistema indicar preferência por menos animações, o Kweha respeita essa definição. Encontraste uma barreira? Dá-nos a conhecer pelos canais oficiais.</p>
+          </div>
+          <div class="confirm-modal-actions">
+            <button class="btn btn-primary" id="a11y-close" type="button" data-i18n="common.close">Fechar</button>
+          </div>
+        </div>
+      </div>
     </div>
   </main>
 
@@ -222,9 +312,10 @@
 
   <script src="/js/storage.js?v=20261126b"></script>
   <script src="/js/orientation.js?v=20261214a"></script>
-  <script src="/js/i18n.js?v=20261208a"></script>
+  <script src="/js/i18n.js?v=20261215b"></script>
   <script src="/js/install.js?v=20261208a"></script>
   <script src="/js/audio.js?v=20261213b"></script>
-  <script src="/js/opcoes.js?v=20261208a"></script>
+  <script src="/js/motion.js?v=20261215b"></script>
+  <script src="/js/opcoes.js?v=20261215b"></script>
 </body>
 </html>

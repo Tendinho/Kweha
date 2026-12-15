@@ -100,54 +100,104 @@ document.addEventListener('DOMContentLoaded', function () {
     window.location.href = '/menu';
   });
 
-  /* ---------- Janelas de Termos de utilização e Sobre ---------- */
+  /* ---------- Janelas informativas: Termos, EULA, Privacidade,
+     Sobre e Acessibilidade ---------- */
 
-  const termsModal = document.getElementById('terms-modal');
-  const aboutModal = document.getElementById('about-modal');
-  const openTermsBtn = document.getElementById('open-terms-btn');
-  const openAboutBtn = document.getElementById('open-about-btn');
-  const termsCloseBtn = document.getElementById('terms-close');
-  const aboutCloseBtn = document.getElementById('about-close');
+  const infoModals = [
+    { open: 'open-terms-btn', modal: 'terms-modal', close: 'terms-close' },
+    { open: 'open-eula-btn', modal: 'eula-modal', close: 'eula-close' },
+    { open: 'open-privacy-btn', modal: 'privacy-modal', close: 'privacy-close' },
+    { open: 'open-about-btn', modal: 'about-modal', close: 'about-close' },
+    { open: 'open-a11y-btn', modal: 'a11y-modal', close: 'a11y-close' }
+  ].map(function (entry) {
+    return {
+      opener: document.getElementById(entry.open),
+      modal: document.getElementById(entry.modal),
+      closer: document.getElementById(entry.close)
+    };
+  });
 
-  function openInfoModal(modal) {
-    if (!modal) return;
-    modal.classList.remove('hidden');
-    const firstButton = modal.querySelector('.btn');
+  let lastOpener = null;
+
+  function getOpenInfoModal() {
+    return infoModals.find(function (entry) {
+      return entry.modal && !entry.modal.classList.contains('hidden');
+    });
+  }
+
+  function openInfoModal(entry) {
+    if (!entry.modal) return;
+    lastOpener = entry.opener || document.activeElement;
+    entry.modal.classList.remove('hidden');
+    const firstButton = entry.modal.querySelector('.btn');
     if (firstButton) firstButton.focus({ preventScroll: true });
   }
 
-  function closeInfoModal(modal) {
-    if (!modal || modal.classList.contains('hidden')) return;
-    modal.classList.add('hidden');
+  function closeInfoModal(entry) {
+    if (!entry || !entry.modal || entry.modal.classList.contains('hidden')) return;
+    entry.modal.classList.add('hidden');
+
+    /* Devolve o foco ao botão que abriu a janela. */
+    if (lastOpener && typeof lastOpener.focus === 'function') {
+      lastOpener.focus({ preventScroll: true });
+    }
+    lastOpener = null;
   }
 
-  function bindInfoModal(openBtn, modal, closeBtn) {
-    if (!openBtn || !modal) return;
-
-    openBtn.addEventListener('click', function () {
-      if (manager) manager.play('button');
-      openInfoModal(modal);
-    });
-
-    if (closeBtn) {
-      closeBtn.addEventListener('click', function () {
+  infoModals.forEach(function (entry) {
+    if (entry.opener && entry.modal) {
+      entry.opener.addEventListener('click', function () {
         if (manager) manager.play('button');
-        closeInfoModal(modal);
+        openInfoModal(entry);
       });
     }
 
-    modal.addEventListener('click', function (event) {
-      if (event.target === modal) closeInfoModal(modal);
-    });
-  }
+    if (entry.closer && entry.modal) {
+      entry.closer.addEventListener('click', function () {
+        if (manager) manager.play('button');
+        closeInfoModal(entry);
+      });
+    }
 
-  bindInfoModal(openTermsBtn, termsModal, termsCloseBtn);
-  bindInfoModal(openAboutBtn, aboutModal, aboutCloseBtn);
+    if (entry.modal) {
+      entry.modal.addEventListener('click', function (event) {
+        if (event.target === entry.modal) closeInfoModal(entry);
+      });
+    }
+  });
 
   document.addEventListener('keydown', function (event) {
-    if (event.key !== 'Escape') return;
-    closeInfoModal(termsModal);
-    closeInfoModal(aboutModal);
+    const openEntry = getOpenInfoModal();
+    if (!openEntry) return;
+
+    if (event.key === 'Escape') {
+      closeInfoModal(openEntry);
+      return;
+    }
+
+    if (event.key !== 'Tab') return;
+
+    /* Navegação por teclado: o foco fica dentro da janela aberta. */
+    const focusables = Array.from(
+      openEntry.modal.querySelectorAll(
+        'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
+      )
+    ).filter(function (element) {
+      return !element.disabled && element.offsetParent !== null;
+    });
+
+    if (!focusables.length) return;
+
+    const first = focusables[0];
+    const last = focusables[focusables.length - 1];
+
+    if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first.focus();
+    }
   });
 
   function setVolumeValue(value, notify) {

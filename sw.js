@@ -5,7 +5,7 @@
 
 'use strict';
 
-const CACHE_NAME = 'kweha-v21';
+const CACHE_NAME = 'kweha-v22';
 const CORE_ASSETS = [
   '/',
   '/login',
@@ -18,6 +18,7 @@ const CORE_ASSETS = [
   '/manifest.webmanifest',
   '/css/main.css',
   '/css/theme.css',
+  '/css/motion.css',
   '/css/splash.css',
   '/css/login.css',
   '/css/menu-principal.css',
@@ -36,6 +37,7 @@ const CORE_ASSETS = [
   '/js/menu-escolha.js',
   '/js/menu-jogo.js',
   '/js/menu-principal.js',
+  '/js/motion.js',
   '/js/online-game.js',
   '/js/opcoes.js',
   '/js/orientation.js',

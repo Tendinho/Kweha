@@ -4,17 +4,21 @@
    ============================================================ */
 
 :root {
-  /* Papel e tinta */
+  /* Regra 60/30/10 aplicada a todos os temas:
+     60% fundo (papel) · 30% conteúdo (superfícies e texto) ·
+     10% destaque (acentos e ouro). */
+
+  /* 60% fundo e 30% conteúdo — papel e tinta */
   --paper: #fffdf4;
   --paper-soft: #fff8e6;
   --paper-edge: #e6dcc2;
   --ink: #1f2d3a;
   --ink-soft: #4f6274;
-  --ink-faint: #6d7f8e;
+  --ink-faint: #5f7181; /* contraste AA em texto pequeno */
   --ruled: rgba(46, 116, 196, 0.18);
   --margin-line: #ff5a5a;
 
-  /* Cores de jogo */
+  /* 10% destaque — cores de jogo */
   --accent: #ff7a18;
   --accent-2: #e6213d;
   --accent-3: #12b886;
@@ -719,7 +723,7 @@ html[data-theme-tone='dark'] .social-link {
 @keyframes page-leave {
   to {
     opacity: 0;
-    transform: scale(0.99);
+    transform: scale(0.985);
   }
 }
 

@@ -1,18 +1,26 @@
 /* ============================================================
    Kweha — Temas
-   O tema claro é o original. O noturno redefine as cores base
-   e os pequenos detalhes que usam cores fixas.
+   Regra de cores 60/30/10 em todos os temas:
+     60% fundo  → --paper, --paper-soft, --paper-edge
+     30% conteúdo → --surface*, --ink*, --navy
+     10% destaque → --accent*, --gold, --margin-line
+   O tema claro é o original. Os restantes redefinem as cores
+   base e os pequenos detalhes que usam cores fixas.
    ============================================================ */
 
+/* ---------- Tema Noturno (60/30/10 sobre fundo escuro) ---------- */
+
 :root[data-theme='night'] {
+  /* 60% fundo */
   --paper: #0e1626;
   --paper-soft: #121d30;
   --paper-edge: #1c2a42;
+
+  /* 30% conteúdo */
   --ink: #eef4ff;
   --ink-soft: #b8c9e2;
   --ink-faint: #9fb4d0;
   --ruled: rgba(120, 170, 255, 0.16);
-  --margin-line: #d05a70;
   --navy: #eef5ff;
 
   --surface: #15223a;
@@ -22,6 +30,15 @@
   --border-soft: rgba(150, 185, 230, 0.2);
   --border-strong: rgba(150, 185, 230, 0.34);
 
+  /* 10% destaque (versões claras para o fundo escuro) */
+  --margin-line: #d05a70;
+  --accent: #ff9345;
+  --accent-2: #ff6478;
+  --accent-3: #2fd3a8;
+  --accent-4: #6aa9ff;
+  --gold: #ffd75e;
+  --danger: #ff6478;
+
   --shadow-soft: 0 18px 40px rgba(0, 0, 0, 0.55);
   --shadow-card: 0 10px 24px rgba(0, 0, 0, 0.45);
   --shadow-hard: 0 6px 0 rgba(0, 0, 0, 0.35);
@@ -29,17 +46,19 @@
   color-scheme: dark;
 }
 
-/* ---------- Tema Angola (cores da bandeira) ---------- */
+/* ---------- Tema Angola (cores da bandeira) — 60% vermelho,
+     30% preto, 10% amarelo ---------- */
 
 :root[data-theme='angola'] {
+  /* 60% fundo */
   --paper: #6b0b15;
   --paper-soft: #820d1a;
   --paper-edge: #43060c;
+
+  /* 30% conteúdo */
   --ink: #ffffff;
   --ink-soft: #ffffff;
-  --ink-faint: #f9d616;
   --ruled: rgba(249, 214, 22, 0.2);
-  --margin-line: #f9d616;
   --navy: #ffffff;
 
   --surface: #170608;
@@ -49,6 +68,9 @@
   --border-soft: rgba(249, 214, 22, 0.3);
   --border-strong: rgba(249, 214, 22, 0.48);
 
+  /* 10% destaque */
+  --ink-faint: #f9d616;
+  --margin-line: #f9d616;
   --accent: #ce1126;
   --accent-2: #8f0a19;
   --accent-3: #f9d616;
@@ -63,19 +85,24 @@
   color-scheme: dark;
 }
 
-/* ---------- Tema Oceano ---------- */
+/* ---------- Tema Oceano — 60% azul claro, 30% branco,
+     10% turquesa ---------- */
 
 :root[data-theme='ocean'] {
+  /* 60% fundo */
   --paper: #eef8ff;
   --paper-soft: #e2f1fb;
   --paper-edge: #c8ddec;
+
+  /* 30% conteúdo */
   --ink: #0c2436;
   --ink-soft: #33566d;
-  --ink-faint: #5f8198;
+  --ink-faint: #4d7089; /* contraste AA em texto pequeno */
   --ruled: rgba(14, 116, 144, 0.2);
-  --margin-line: #0d9488;
   --navy: #082a3f;
 
+  /* 10% destaque */
+  --margin-line: #0d9488;
   --accent: #0e7490;
   --accent-2: #155e75;
   --accent-3: #0d9488;

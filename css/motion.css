@@ -1,0 +1,306 @@
+/* ============================================================
+   Kweha — Efeitos de movimento
+   1. Entrada em sequência   2. Exagero (passa do ponto e assenta)
+   3. Noção de origem        4. Metamorfose (botão → janela)
+   5. Efeito elástico        6. Regra do pico e do fim
+   As animações de entrada usam fill-mode `backwards` para não
+   bloquear os estados hover/active depois de terminarem.
+   ============================================================ */
+
+:root {
+  --seq-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --spring-ease: cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+/* ============================================================
+   1. Entrada em sequência
+   ============================================================ */
+
+@keyframes seq-in {
+  from {
+    opacity: 0;
+    transform: translateY(16px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Barra superior de todas as páginas */
+.top-bar {
+  animation: seq-in 0.45s var(--seq-ease) backwards;
+}
+
+/* Definições: fileira a fileira */
+.settings-menu .settings-option {
+  animation: seq-in 0.45s var(--seq-ease) backwards;
+}
+
+.settings-menu .settings-option:nth-child(1) { animation-delay: 0.04s; }
+.settings-menu .settings-option:nth-child(2) { animation-delay: 0.09s; }
+.settings-menu .settings-option:nth-child(3) { animation-delay: 0.14s; }
+.settings-menu .settings-option:nth-child(4) { animation-delay: 0.19s; }
+.settings-menu .settings-option:nth-child(5) { animation-delay: 0.24s; }
+.settings-menu .settings-option:nth-child(6) { animation-delay: 0.29s; }
+.settings-menu .settings-option:nth-child(7) { animation-delay: 0.34s; }
+.settings-menu .settings-option:nth-child(8) { animation-delay: 0.39s; }
+.settings-menu .settings-option:nth-child(9) { animation-delay: 0.44s; }
+.settings-menu .settings-option:nth-child(10) { animation-delay: 0.49s; }
+
+/* Menu principal: modos e ações entram em fila */
+.menu-page .game-modes .game-mode-btn:nth-child(1) {
+  animation-delay: 0.14s;
+}
+
+.menu-page .game-modes .game-mode-btn:nth-child(2) {
+  animation-delay: 0.26s;
+}
+
+.menu-page .action-buttons .action-btn {
+  animation: seq-in 0.45s var(--seq-ease) backwards;
+}
+
+.menu-page .action-buttons .action-btn:nth-child(1) {
+  animation-delay: 0.36s;
+}
+
+.menu-page .action-buttons .action-btn:nth-child(2) {
+  animation-delay: 0.44s;
+}
+
+/* Categorias: onda pelas cartas */
+.category-page .categories .category-item {
+  animation: seq-in 0.45s var(--seq-ease) backwards;
+}
+
+.category-page .categories .category-item:nth-child(1) { animation-delay: 0.08s; }
+.category-page .categories .category-item:nth-child(2) { animation-delay: 0.1s; }
+.category-page .categories .category-item:nth-child(3) { animation-delay: 0.12s; }
+.category-page .categories .category-item:nth-child(4) { animation-delay: 0.14s; }
+.category-page .categories .category-item:nth-child(5) { animation-delay: 0.16s; }
+.category-page .categories .category-item:nth-child(6) { animation-delay: 0.18s; }
+.category-page .categories .category-item:nth-child(7) { animation-delay: 0.2s; }
+.category-page .categories .category-item:nth-child(8) { animation-delay: 0.22s; }
+.category-page .categories .category-item:nth-child(9) { animation-delay: 0.24s; }
+.category-page .categories .category-item:nth-child(10) { animation-delay: 0.26s; }
+.category-page .categories .category-item:nth-child(11) { animation-delay: 0.28s; }
+.category-page .categories .category-item:nth-child(12) { animation-delay: 0.3s; }
+.category-page .categories .category-item:nth-child(13) { animation-delay: 0.32s; }
+.category-page .categories .category-item:nth-child(14) { animation-delay: 0.34s; }
+.category-page .categories .category-item:nth-child(15) { animation-delay: 0.36s; }
+.category-page .categories .category-item:nth-child(16) { animation-delay: 0.38s; }
+.category-page .categories .category-item:nth-child(17) { animation-delay: 0.4s; }
+.category-page .categories .category-item:nth-child(18) { animation-delay: 0.42s; }
+.category-page .categories .category-item:nth-child(19) { animation-delay: 0.44s; }
+.category-page .categories .category-item:nth-child(20) { animation-delay: 0.46s; }
+
+/* Preparação da partida */
+.setup-page .mode-selection {
+  animation: seq-in 0.45s var(--seq-ease) 0.1s backwards;
+}
+
+.setup-page .players-form {
+  animation-delay: 0.18s;
+}
+
+/* ============================================================
+   2. Exagero — passam do ponto final e assentam
+   ============================================================ */
+
+@keyframes overshoot-in {
+  0% {
+    opacity: 0;
+    transform: scale(0.55) translateY(12px);
+  }
+  60% {
+    opacity: 1;
+    transform: scale(1.07) translateY(-2px);
+  }
+  80% {
+    opacity: 1;
+    transform: scale(0.985);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.screen-title {
+  animation: overshoot-in 0.6s var(--seq-ease) 0.06s backwards;
+}
+
+.winner-card .winner-title {
+  animation: overshoot-in 0.65s var(--seq-ease) 0.26s backwards;
+}
+
+/* Filha do cartão do vencedor: entram atrás da outra */
+.winner-card > *:not(.winner-trophy):not(.winner-title) {
+  animation: seq-in 0.45s var(--seq-ease) backwards;
+}
+
+.winner-card .eyebrow { animation-delay: 0.2s; }
+.winner-card .winner-name { animation-delay: 0.32s; }
+.winner-card .winner-message { animation-delay: 0.38s; }
+.winner-card .final-scores { animation-delay: 0.44s; }
+.winner-card .winner-actions { animation-delay: 0.5s; }
+
+.final-score-item {
+  animation: seq-in 0.4s var(--seq-ease) backwards;
+}
+
+/* ============================================================
+   3. Noção de origem — crescem do ponto onde são tocados
+   (o js/motion.js escreve --ox/--oy a partir do ponteiro)
+   ============================================================ */
+
+.btn,
+.btn-back,
+.icon-btn,
+.game-mode-btn,
+.action-btn,
+.settings-option,
+.language-option,
+.side-quick-btn,
+.social-link,
+.user-button,
+.category-item {
+  transform-origin: var(--ox, 50%) var(--oy, 50%);
+}
+
+/* ============================================================
+   4. Metamorfose — o botão carregado transforma-se na janela
+   (o js/motion.js define --morph-x/--morph-y ao abrir)
+   ============================================================ */
+
+@keyframes modal-morph {
+  0% {
+    opacity: 0;
+    transform: scale(0.08);
+  }
+  55% {
+    opacity: 1;
+    transform: scale(1.06);
+  }
+  80% {
+    opacity: 1;
+    transform: scale(0.99);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.game-modal-card.is-morph,
+.account-card.is-morph,
+.install-modal-card.is-morph {
+  transform-origin: var(--morph-x, 50%) var(--morph-y, 50%);
+  animation: modal-morph 0.45s var(--seq-ease) both;
+}
+
+/* ============================================================
+   5. Efeito elástico — física de mola em botões e cartões
+   ============================================================ */
+
+.btn {
+  transition:
+    transform 0.5s var(--spring-ease),
+    box-shadow 0.2s ease,
+    filter 0.2s ease;
+}
+
+.btn:hover {
+  transform: translateY(-3px) scale(1.04);
+}
+
+.btn:active {
+  transform: translateY(4px) scale(0.96);
+  transition-duration: 0.08s;
+}
+
+.settings-option {
+  transition:
+    transform 0.5s var(--spring-ease),
+    box-shadow 0.25s ease;
+}
+
+.settings-option:hover {
+  transform: translateY(-3px) scale(1.012);
+}
+
+.game-mode-btn {
+  transition:
+    transform 0.55s var(--spring-ease),
+    box-shadow 0.3s ease;
+}
+
+.action-btn {
+  transition:
+    transform 0.5s var(--spring-ease),
+    filter 0.2s ease;
+}
+
+.side-quick-btn {
+  transition:
+    transform 0.5s var(--spring-ease),
+    background 0.2s ease;
+}
+
+.social-link {
+  transition:
+    transform 0.5s var(--spring-ease),
+    background 0.2s ease;
+}
+
+/* ============================================================
+   6. Regra do pico e do fim
+   Pico: momento forte no prémio e no fim de ronda.
+   Fim: saída polida entre ecrãs (ver page-leave em main.css).
+   ============================================================ */
+
+@keyframes peak-flash {
+  0% {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+  25% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.8);
+  }
+}
+
+/* Ecrã do vencedor: relâmpago dourado por trás do cartão */
+.winner-page::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(
+    circle at 50% 42%,
+    rgba(255, 214, 102, 0.5),
+    rgba(255, 214, 102, 0) 58%
+  );
+  animation: peak-flash 1s ease-out 0.1s;
+}
+
+/* Fim de ronda: a janela do STOP acende no momento forte */
+.game-modal::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(
+    circle at 50% 45%,
+    rgba(255, 214, 102, 0.4),
+    rgba(255, 214, 102, 0) 60%
+  );
+  animation: peak-flash 0.8s ease-out 0.05s;
+}
