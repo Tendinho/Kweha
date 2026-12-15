@@ -829,13 +829,8 @@ html[data-theme-tone='dark'] .side-quick-btn:hover {
   }
 }
 
-/* Ecrãs baixos: telemóveis deitados e tablets em landscape — e também
-   telemóveis em retrato, onde o CSS do main.css rota o conteúdo para
-   horizontal (nesse modo o espaço útil é a "altura" = 100vw, por isso
-   aqui tudo é calibrado em vmin, que corresponde à altura do ecrã
-   tanto em landscape real como no modo rodado). */
-@media (max-height: 620px) and (orientation: landscape),
-  (orientation: portrait) and (max-width: 900px) and (pointer: coarse) {
+/* Ecrãs baixos: telemóveis deitados e tablets em landscape. */
+@media (max-height: 620px) and (orientation: landscape) {
   .menu-page {
     /* No modo rodado o 100svh excederia o ecrã e obrigaria a scrollar. */
     min-height: 0;
