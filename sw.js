@@ -5,7 +5,7 @@
 
 'use strict';
 
-const CACHE_NAME = 'kweha-v20';
+const CACHE_NAME = 'kweha-v21';
 const CORE_ASSETS = [
   '/',
   '/login',

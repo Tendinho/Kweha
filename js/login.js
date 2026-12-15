@@ -1,9 +1,11 @@
 document.addEventListener('DOMContentLoaded', function () {
   const auth = window.STOP_AUTH;
   const backBtn = document.getElementById('back-to-menu');
+  const loginCard = document.getElementById('login-card');
+  const loginChoices = document.getElementById('login-choices');
   const localAuth = document.getElementById('local-auth');
-  const dividerAuth = document.getElementById('divider-auth');
-  const loginProviders = document.getElementById('login-providers');
+  const emailBtn = document.getElementById('email-login');
+  const emailBack = document.getElementById('email-back');
   const googleBtn = document.getElementById('google-login');
   const guestBtn = document.getElementById('guest-login');
   const logoutBtn = document.getElementById('logout-btn');
@@ -37,7 +39,7 @@ document.addEventListener('DOMContentLoaded', function () {
   const resetCancel = document.getElementById('reset-cancel');
 
   let busy = false;
-  let authView = 'login';
+  let authView = 'choices';
   let providers = { google: false };
   const pendingError = readError();
 
@@ -122,12 +124,8 @@ document.addEventListener('DOMContentLoaded', function () {
       return;
     }
 
-    if (!auth.getUser()) {
-      if (!providers.google) {
-        setNote(tr('login.infoLocal'), 'info');
-      } else {
-        setNote(tr('login.infoGoogle'), 'info');
-      }
+    if (!auth.getUser() && !providers.google) {
+      setNote(tr('login.infoLocal'), 'info');
     }
   }
 
@@ -170,10 +168,13 @@ document.addEventListener('DOMContentLoaded', function () {
 
     googleBtn.disabled = busy || !googleReady;
     googleBtn.title = googleReady ? '' : tr('login.googleUnavailableTitle');
+    emailBtn.disabled = busy;
+    emailBack.disabled = busy;
 
-    localAuth.classList.toggle('hidden', Boolean(user));
-    dividerAuth.classList.toggle('hidden', Boolean(user));
-    loginProviders.classList.toggle('hidden', Boolean(user));
+    const showForms = !user && authView !== 'choices';
+    loginChoices.classList.toggle('hidden', Boolean(user) || authView === 'choices');
+    localAuth.classList.toggle('hidden', !showForms);
+    loginCard.classList.toggle('is-forms', showForms);
     loggedUser.classList.toggle('hidden', !user);
     logoutBtn.classList.toggle('hidden', !user);
 
@@ -199,6 +200,13 @@ document.addEventListener('DOMContentLoaded', function () {
 
   function showAuthForm(name) {
     authView = name;
+
+    const user = auth.getUser();
+    const showForms = !user && name !== 'choices';
+
+    loginChoices.classList.toggle('hidden', Boolean(user) || name === 'choices');
+    localAuth.classList.toggle('hidden', !showForms);
+    loginCard.classList.toggle('is-forms', showForms);
 
     loginForm.classList.toggle('hidden', name !== 'login');
     registerForm.classList.toggle('hidden', name !== 'register');
@@ -369,16 +377,144 @@ document.addEventListener('DOMContentLoaded', function () {
     auth.loginWithProvider(provider);
   }
 
+  /* --------------------------------------------------------
+     Caixinha com o nome de utilizador do convidado
+     Abre ao escolher "Continuar como convidado" e guarda o
+     nome escolhido para o jogador continuar com as mesmas
+     escolhas nas próximas vezes.
+     -------------------------------------------------------- */
+  function askGuestName() {
+    return new Promise(function (resolve) {
+      const previous = localStorage.getItem('userName');
+      const prefilled = previous && previous !== 'CONVIDADO' ? previous : '';
+
+      const overlay = document.createElement('div');
+      overlay.className = 'game-modal';
+      overlay.setAttribute('role', 'dialog');
+      overlay.setAttribute('aria-modal', 'true');
+      overlay.setAttribute('aria-label', tr('login.guestTitle'));
+
+      const box = document.createElement('form');
+      box.className = 'game-modal-card guest-name-card';
+      box.autocomplete = 'off';
+
+      const heading = document.createElement('h2');
+      heading.className = 'game-modal-title';
+      heading.textContent = tr('login.guestTitle');
+
+      const help = document.createElement('p');
+      help.className = 'game-modal-subtitle';
+      help.textContent = tr('login.guestHelp');
+
+      const field = document.createElement('label');
+      field.className = 'guest-name-field';
+
+      const fieldLabel = document.createElement('span');
+      fieldLabel.className = 'auth-label';
+      fieldLabel.textContent = tr('login.name');
+
+      const input = document.createElement('input');
+      input.className = 'input';
+      input.type = 'text';
+      input.maxLength = 18;
+      input.placeholder = tr('setup.namePlaceholder');
+      input.setAttribute('autocomplete', 'nickname');
+      input.value = prefilled;
+
+      field.appendChild(fieldLabel);
+      field.appendChild(input);
+
+      const errorLine = document.createElement('p');
+      errorLine.className = 'guest-name-error';
+
+      const actions = document.createElement('div');
+      actions.className = 'confirm-modal-actions';
+
+      const cancelBtn = document.createElement('button');
+      cancelBtn.type = 'button';
+      cancelBtn.className = 'btn btn-ghost';
+      cancelBtn.textContent = tr('common.cancel');
+
+      const confirmBtn = document.createElement('button');
+      confirmBtn.type = 'submit';
+      confirmBtn.className = 'btn btn-primary';
+      confirmBtn.textContent = tr('common.continue');
+
+      actions.appendChild(cancelBtn);
+      actions.appendChild(confirmBtn);
+      box.appendChild(heading);
+      box.appendChild(help);
+      box.appendChild(field);
+      box.appendChild(errorLine);
+      box.appendChild(actions);
+      overlay.appendChild(box);
+      document.body.appendChild(overlay);
+
+      let settled = false;
+
+      function finish(value) {
+        if (settled) return;
+        settled = true;
+        overlay.remove();
+        document.removeEventListener('keydown', onKeydown);
+        resolve(value);
+      }
+
+      function onKeydown(event) {
+        if (event.key === 'Escape') {
+          event.preventDefault();
+          finish(null);
+        }
+      }
+
+      box.addEventListener('submit', function (event) {
+        event.preventDefault();
+        const name = input.value.trim().slice(0, 18);
+
+        if (!name) {
+          errorLine.textContent = tr('login.guestNameRequired');
+          input.focus();
+          return;
+        }
+
+        finish(name);
+      });
+
+      cancelBtn.addEventListener('click', function () {
+        finish(null);
+      });
+
+      overlay.addEventListener('click', function (event) {
+        if (event.target === overlay) finish(null);
+      });
+
+      document.addEventListener('keydown', onKeydown);
+
+      window.setTimeout(function () {
+        input.focus();
+        input.select();
+      }, 40);
+    });
+  }
+
   async function continueAsGuest() {
     if (busy) return;
 
     playButtonSound();
+
+    const name = await askGuestName();
+    if (!name) return;
+
     busy = true;
     refresh();
 
     try {
       await auth.logout();
     } finally {
+      // Guarda o nome escolhido: serve para o modo offline e para
+      // o online (que deixa de pedir nome), sempre com as mesmas
+      // escolhas.
+      localStorage.setItem('userName', name);
       localStorage.removeItem('onlinePlayerName');
       window.location.href = '/menu';
     }
@@ -397,6 +533,7 @@ document.addEventListener('DOMContentLoaded', function () {
     loginPassword.value = '';
     registerPassword.value = '';
     registerConfirm.value = '';
+    authView = 'choices';
     refresh();
     setNote(tr('login.sessionEnded'), 'info');
   }
@@ -439,6 +576,21 @@ document.addEventListener('DOMContentLoaded', function () {
 
   googleBtn.addEventListener('click', function () {
     handleProvider('google');
+  });
+
+  emailBtn.addEventListener('click', function () {
+    if (busy) return;
+    playButtonSound();
+    showAuthForm('login');
+    setNote('', '');
+    loginEmail.focus();
+  });
+
+  emailBack.addEventListener('click', function () {
+    if (busy) return;
+    playButtonSound();
+    showAuthForm('choices');
+    setNote('', '');
   });
 
   guestBtn.addEventListener('click', continueAsGuest);

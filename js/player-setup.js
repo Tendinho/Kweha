@@ -3,7 +3,6 @@
    ============================================================ */
 
 document.addEventListener('DOMContentLoaded', function () {
-  const onlineName = document.getElementById('online-name');
   const onlineCode = document.getElementById('online-code');
   const onlineCodeField = document.getElementById('online-code-field');
   const roleCreate = document.getElementById('role-create');
@@ -11,21 +10,30 @@ document.addEventListener('DOMContentLoaded', function () {
   const startBtn = document.getElementById('start-btn');
   const startBtnText = document.getElementById('start-btn-text');
   const onlineNote = document.getElementById('online-note');
+  const playingAs = document.getElementById('online-player-used');
 
   let onlineRole = 'host';
 
-  function tr(key) {
-    return window.I18N ? window.I18N.t(key) : key;
+  function tr(key, params) {
+    return window.I18N ? window.I18N.t(key, params) : key;
   }
 
-  onlineName.value = getStoredName();
+  // O nome não se escolhe aqui: vem do login/convidado e fica
+  // guardado no dispositivo, sempre igual em todas as partidas.
+  function updatePlayingAs() {
+    if (!playingAs) return;
+    const nome = (getStoredName() || tr('common.player')).slice(0, 18);
+    playingAs.textContent = tr('setup.playingAs', { name: nome });
+    playingAs.classList.remove('hidden');
+  }
+
+  updatePlayingAs();
   if (onlineNote) onlineNote.classList.remove('hidden');
 
-  if (window.STOP_AUTH && !onlineName.value) {
-    window.STOP_AUTH.refreshSession().then(function (user) {
-      if (user && !onlineName.value) onlineName.value = user.name.slice(0, 18);
-    }).catch(function () {
-      /* sem servidor, ficam apenas os dados em cache */
+  if (!getStoredName() && window.STOP_AUTH) {
+    window.STOP_AUTH.refreshSession().then(updatePlayingAs).catch(function () {
+      /* sem servidor, fica o nome guardado no dispositivo */
+      updatePlayingAs();
     });
   }
 
@@ -82,7 +90,7 @@ document.addEventListener('DOMContentLoaded', function () {
   }
 
   function startOnlineGame() {
-    const nome = (onlineName.value.trim() || tr('common.player')).slice(0, 18);
+    const nome = (getStoredName() || tr('common.player')).slice(0, 18);
 
     if (onlineRole === 'host') {
       localStorage.setItem('gameMode', 'online');
@@ -120,17 +128,9 @@ document.addEventListener('DOMContentLoaded', function () {
     setOnlineRole('guest');
   });
 
-  onlineName.addEventListener('input', updateStartButton);
-
   onlineCode.addEventListener('input', function () {
     onlineCode.value = onlineCode.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 5);
     updateStartButton();
-  });
-
-  onlineName.addEventListener('keydown', function (event) {
-    if (event.key !== 'Enter') return;
-    event.preventDefault();
-    if (!startBtn.disabled) startBtn.click();
   });
 
   onlineCode.addEventListener('keydown', function (event) {

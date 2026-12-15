@@ -283,7 +283,6 @@
   width: min(680px, 100%);
 }
 
-.online-name-field,
 .online-code-field {
   display: flex;
   flex-direction: column;
@@ -291,9 +290,33 @@
   margin-top: 16px;
 }
 
-.online-name-field .input,
 .online-code-field .input {
   font-weight: 700;
+}
+
+/* Nome escolhido no login/convidado: só se mostra, não se edita
+   (o mesmo nome é usado em todas as partidas). */
+.online-player-used {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 16px;
+  padding: 10px 14px;
+  border: 2px dashed rgba(16, 42, 67, 0.2);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.66);
+  color: var(--ink-soft);
+  font-size: 0.88rem;
+  font-weight: 700;
+  text-align: center;
+}
+
+.online-player-used strong {
+  color: var(--navy);
+  font-family: var(--font-title);
+  font-size: 0.98rem;
+  font-weight: 900;
 }
 
 .online-role {

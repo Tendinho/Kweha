@@ -15,7 +15,7 @@
   <meta name="apple-mobile-web-app-title" content="Kweha" />
   <title data-i18n="login.pageTitle">Kweha — Entrar</title>
   <link rel="stylesheet" href="/css/main.css" />
-  <link rel="stylesheet" href="/css/login.css" />
+  <link rel="stylesheet" href="/css/login.css?v=20261215a" />
   <link rel="stylesheet" href="/css/theme.css?v=20261208a" />
 </head>
 <body data-music>
@@ -30,7 +30,6 @@
           </svg>
           <span data-i18n="common.back">Voltar</span>
         </button>
-        <span class="step-pill" data-i18n="login.step">Conta</span>
       </header>
 
       <section class="login-header">
@@ -46,12 +45,11 @@
             disablepictureinpicture
           ></video>
         </div>
-        <span class="eyebrow" data-i18n="login.eyebrow">A tua conta</span>
         <h1 class="screen-title centered" data-i18n="login.title">Entrar no Kweha</h1>
         <p class="subtitle" data-i18n="login.subtitle">Guarda o teu nome e prepara o modo online com amigos.</p>
       </section>
 
-      <section class="login-card">
+      <section class="login-card" id="login-card">
         <div class="logged-user hidden" id="logged-user">
           <div class="logged-avatar" id="logged-avatar" aria-hidden="true">
             <svg viewBox="0 0 24 24">
@@ -65,7 +63,32 @@
           </div>
         </div>
 
-        <div class="local-auth" id="local-auth">
+        <div class="login-choices" id="login-choices">
+          <button class="provider-btn google" id="google-login" type="button">
+            <span class="provider-icon" aria-hidden="true">G</span>
+            <span data-i18n="login.google">Continuar com Google</span>
+          </button>
+
+          <button class="provider-btn" id="email-login" type="button">
+            <span class="provider-icon provider-icon-mail" aria-hidden="true">
+              <svg viewBox="0 0 24 24">
+                <use href="/assets/icons/sprite.svg#i-mail"></use>
+              </svg>
+            </span>
+            <span data-i18n="login.continueEmail">Continuar com Email</span>
+          </button>
+
+          <div class="login-divider" id="divider-auth">
+            <span data-i18n="login.or">ou</span>
+          </div>
+        </div>
+
+        <div class="local-auth hidden" id="local-auth">
+          <button class="auth-link auth-back" id="email-back" type="button">
+            <span aria-hidden="true">←</span>
+            <span data-i18n="common.back">Voltar</span>
+          </button>
+
           <div class="auth-tabs" role="tablist" data-i18n-aria-label="login.tabsAria" aria-label="Entrar ou criar conta">
             <button class="auth-tab ativo" id="tab-login" type="button" role="tab" aria-selected="true" data-i18n="login.tabLogin">
               Entrar
@@ -151,22 +174,7 @@
           </form>
         </div>
 
-        <div class="login-divider" id="divider-auth">
-          <span data-i18n="login.or">ou</span>
-        </div>
-
-        <div class="login-providers" id="login-providers">
-          <button class="provider-btn google" id="google-login" type="button">
-            <span class="provider-icon" aria-hidden="true">G</span>
-            <span data-i18n="login.google">Entrar com Google</span>
-          </button>
-        </div>
-
         <p class="login-note" id="login-note" role="status"></p>
-
-        <div class="login-divider">
-          <span data-i18n="login.noAccount">sem conta</span>
-        </div>
 
         <button class="btn btn-ghost btn-block" id="guest-login" type="button" data-i18n="login.guest">
           Continuar como convidado
@@ -197,10 +205,10 @@
 
   <script src="/js/storage.js?v=20261126b"></script>
   <script src="/js/orientation.js?v=20261214a"></script>
-  <script src="/js/i18n.js?v=20261208a"></script>
+  <script src="/js/i18n.js?v=20261215a"></script>
   <script src="/js/install.js?v=20261208a"></script>
   <script src="/js/audio.js?v=20261213b"></script>
   <script src="/js/auth.js?v=20261126b"></script>
-  <script src="/js/login.js?v=20261126b"></script>
+  <script src="/js/login.js?v=20261215a"></script>
 </body>
 </html>

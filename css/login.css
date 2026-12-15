@@ -2,8 +2,11 @@
    Kweha — Ecrã de login
    ============================================================ */
 
+/* Sem scroll na página: o login ficou reduzido para caber sempre
+   no ecrã — os formulários só abrem ao pedir "Continuar com
+   Email" e, mesmo aí, a rolagem fica dentro do cartão. */
 .login-notebook {
-  overflow-y: auto;
+  overflow: hidden;
 }
 
 .login-page {
@@ -12,8 +15,8 @@
   justify-content: safe center;
   min-height: 100vh;
   min-height: 100dvh;
-  padding-block: clamp(20px, 4vh, 40px);
-  gap: clamp(20px, 4vw, 34px);
+  padding-block: clamp(14px, 3.5vh, 36px);
+  gap: clamp(14px, 3.5vh, 30px);
 }
 
 .login-page .top-bar {
@@ -132,6 +135,16 @@
   gap: 14px;
 }
 
+/* Escolhas principais: Google, Email e o "ou" antes do convidado. */
+.login-choices {
+  display: grid;
+  gap: 12px;
+}
+
+.login-choices .login-divider {
+  margin: 2px 0 0;
+}
+
 .auth-tabs {
   display: flex;
   gap: 6px;
@@ -193,11 +206,6 @@
   margin-top: 4px;
 }
 
-.login-providers {
-  display: grid;
-  gap: 12px;
-}
-
 .provider-btn {
   display: flex;
   align-items: center;
@@ -249,6 +257,16 @@
   font-size: 1.32rem;
   font-weight: 900;
   line-height: 1;
+}
+
+.provider-icon svg {
+  width: 20px;
+  height: 20px;
+}
+
+/* "Continuar com Email": ícone de envelope a azul do jogo. */
+.provider-icon-mail {
+  color: var(--accent-2, #2f7fe0);
 }
 
 .login-note {
@@ -344,6 +362,24 @@
 
 .auth-link:hover {
   color: var(--navy, #102a43);
+}
+
+/* "← Voltar" das escolhas para os formulários de email. */
+.auth-back {
+  align-self: start;
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 0;
+}
+
+/* Só os formulários podem precisar de rolagem interna; a página
+   em si nunca rola. */
+.login-card.is-forms {
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .auth-form-title {
@@ -454,5 +490,150 @@
 
   .login-header {
     gap: 8px;
+  }
+}
+
+/* ============================================================
+   Encaixe no ecrã (sem scroll)
+   ============================================================ */
+
+/* Ecrãs baixos (telemóveis na horizontal): o subtítulo e o rodapé
+   saem para o conteúdo caber de uma vez. */
+@media (max-height: 760px) {
+  .login-page .subtitle,
+  .login-footer {
+    display: none;
+  }
+}
+
+/* Ecrãs muito baixos: tudo fica mais compacto e as mensagens
+   informativas (que só explicam o botão do Google) cedem espaço
+   aos erros. */
+@media (max-height: 620px) {
+  .login-card:not(.is-forms) .login-note.is-info {
+    display: none;
+  }
+}
+
+@media (max-height: 560px) {
+  .login-page {
+    gap: 10px;
+    padding-block: 12px;
+  }
+
+  .login-logo {
+    width: clamp(44px, 13vh, 68px);
+  }
+
+  .screen-title {
+    font-size: clamp(1.1rem, 6vh, 1.5rem);
+  }
+
+  .screen-title::after {
+    height: 4px;
+    margin-top: 6px;
+  }
+
+  .login-card {
+    padding: 16px 14px;
+  }
+
+  .login-card::before {
+    top: -11px;
+    height: 22px;
+  }
+
+  .provider-btn {
+    padding: 9px 14px;
+    font-size: 0.86rem;
+  }
+
+  .provider-icon {
+    flex-basis: 32px;
+    width: 32px;
+    height: 32px;
+    font-size: 1.1rem;
+  }
+
+  .login-divider {
+    margin: 4px 0 6px;
+  }
+
+  .login-note {
+    margin: 8px 0 2px;
+    font-size: 0.78rem;
+  }
+}
+
+/* ============================================================
+   Caixinha do nome de utilizador (convidado)
+   ============================================================ */
+
+.game-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  place-items: center;
+  padding: 18px;
+  background: rgba(10, 31, 46, 0.62);
+  animation: login-fade-in 0.18s ease both;
+}
+
+.game-modal-card {
+  width: min(400px, 100%);
+  padding: clamp(18px, 4vw, 26px);
+  border: 3px solid rgba(16, 42, 67, 0.14);
+  border-radius: var(--radius-lg);
+  background: linear-gradient(165deg, #ffffff, #fff8e6);
+  box-shadow: 0 18px 44px rgba(16, 42, 67, 0.36);
+  animation: pop-in 0.3s var(--ease-pop) both;
+}
+
+.game-modal-title {
+  margin: 0 0 6px;
+  font-family: var(--font-title);
+  font-size: clamp(1.05rem, 4vw, 1.35rem);
+  font-weight: 900;
+  text-transform: uppercase;
+  color: var(--navy);
+}
+
+.game-modal-subtitle {
+  margin: 0 0 14px;
+  color: var(--ink-soft);
+  font-size: 0.88rem;
+  line-height: 1.45;
+}
+
+.guest-name-field {
+  display: grid;
+  gap: 6px;
+}
+
+.guest-name-error {
+  min-height: 1.2em;
+  margin: 8px 0 0;
+  color: var(--danger);
+  font-size: 0.8rem;
+  font-weight: 800;
+}
+
+.confirm-modal-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.confirm-modal-actions .btn {
+  flex: 1;
+}
+
+@keyframes login-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
   }
 }
