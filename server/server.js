@@ -44,7 +44,14 @@ const config = {
     webhookUrl: process.env.MAIL_WEBHOOK_URL || '',
     from: process.env.MAIL_FROM || 'Kweha <no-reply@kweha.local>'
   },
-  debugTokens: process.env.AUTH_DEBUG_TOKENS === '1'
+  // Nunca em produção: com os tokens de debug ligados, o servidor devolve
+  // na resposta os tokens de verificação/recuperação de email — qualquer
+  // pessoa poderia adivinhar/ativar contas. Só funciona fora do Render e
+  // sem NODE_ENV=production.
+  debugTokens:
+    process.env.AUTH_DEBUG_TOKENS === '1' &&
+    !process.env.RENDER &&
+    process.env.NODE_ENV !== 'production'
 };
 
 const RESET_TOKEN_TTL_MS = 60 * 60 * 1000;
@@ -59,7 +66,10 @@ const RELAY_MAX_GUESTS = 9;
 const RELAY_MAX_MESSAGE_BYTES = 64 * 1024;
 const RELAY_HEARTBEAT_MS = 30000;
 const RELAY_RECONNECT_GRACE_MS = 180000;
+const RELAY_JOIN_WINDOW_MS = 60 * 1000;
+const RELAY_JOIN_MAX_ATTEMPTS = 10;
 const relayRooms = new Map();
+const relayJoinAttempts = new Map();
 let relayServer = null;
 
 const GOOGLE_TOKEN_URL =
@@ -124,6 +134,77 @@ db.exec(
   'CREATE UNIQUE INDEX IF NOT EXISTS idx_game_history_client ON game_history(user_id, client_id) WHERE client_id IS NOT NULL'
 );
 
+/* --------------------------------------------------------
+   Base segura para a loja (preparada para quando a loja chegar).
+   Regras obrigatórias do servidor — nunca do navegador:
+   - compras com quantidade inteira >= 1 (nunca 0 nem negativa);
+   - pagamento pix só é confirmado pelo webhook do provedor;
+   - cada cupom usa-se UMA vez por conta e até ao limite global;
+   - premium só depois de um pagamento confirmado;
+   - role nunca vem do pedido do cliente (admin só via ADMIN_EMAILS
+     ou alteração direta na base de dados).
+   -------------------------------------------------------- */
+db.exec(`
+  CREATE TABLE IF NOT EXISTS app_meta (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+  );
+
+  CREATE TABLE IF NOT EXISTS shop_items (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    price_coins INTEGER NOT NULL CHECK (price_coins >= 0),
+    stock INTEGER,
+    active INTEGER NOT NULL DEFAULT 1
+  );
+
+  CREATE TABLE IF NOT EXISTS wallet (
+    user_id INTEGER PRIMARY KEY,
+    coins INTEGER NOT NULL DEFAULT 0 CHECK (coins >= 0),
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+  );
+
+  CREATE TABLE IF NOT EXISTS purchases (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL,
+    item_id TEXT NOT NULL,
+    qty INTEGER NOT NULL CHECK (qty >= 1),
+    unit_price INTEGER NOT NULL,
+    total INTEGER NOT NULL,
+    created_at INTEGER NOT NULL,
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+  );
+
+  CREATE TABLE IF NOT EXISTS payments (
+    id TEXT PRIMARY KEY,
+    user_id INTEGER NOT NULL,
+    kind TEXT NOT NULL CHECK (kind IN ('coins', 'premium')),
+    amount INTEGER NOT NULL CHECK (amount >= 0),
+    status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'confirmed', 'cancelled')),
+    provider_ref TEXT,
+    created_at INTEGER NOT NULL,
+    confirmed_at INTEGER,
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+  );
+
+  CREATE TABLE IF NOT EXISTS coupons (
+    code TEXT PRIMARY KEY,
+    bonus_coins INTEGER NOT NULL DEFAULT 0 CHECK (bonus_coins >= 0),
+    max_uses INTEGER NOT NULL DEFAULT 1 CHECK (max_uses >= 1),
+    used_count INTEGER NOT NULL DEFAULT 0 CHECK (used_count >= 0),
+    expires_at INTEGER,
+    active INTEGER NOT NULL DEFAULT 1
+  );
+
+  CREATE TABLE IF NOT EXISTS coupon_redemptions (
+    code TEXT NOT NULL,
+    user_id INTEGER NOT NULL,
+    used_at INTEGER NOT NULL,
+    PRIMARY KEY (code, user_id),
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+  );
+`);
+
 const userColumns = new Set(
   db.prepare('PRAGMA table_info(users)').all().map((column) => column.name)
 );
@@ -136,7 +217,11 @@ const userColumns = new Set(
   ['reset_token_hash', 'TEXT'],
   ['reset_expires_at', 'INTEGER'],
   ['verify_token_hash', 'TEXT'],
-  ['verify_expires_at', 'INTEGER']
+  ['verify_expires_at', 'INTEGER'],
+  // role tem de vir aqui por omissão: o registo nunca envia role, pelo que
+  // ninguém se consegue promover a admin ao criar a conta.
+  ['role', "TEXT NOT NULL DEFAULT 'user'"],
+  ['premium_until', 'INTEGER NOT NULL DEFAULT 0']
 ].forEach(([column, definition]) => {
   if (!userColumns.has(column)) {
     db.exec(`ALTER TABLE users ADD COLUMN ${column} ${definition}`);
@@ -382,6 +467,82 @@ function parseCookies(req) {
   return cookies;
 }
 
+/* --------------------------------------------------------
+   Cadeia de navegação (anti-digitação-direta-de-URL)
+   Cada ecrã exige que tenhas passado pelo anterior. O estado
+   fica num cookie assinado com HMAC (segredo guardado na
+   base de dados): sem a cadeia certa, digitar /game na barra
+   de endereço redireciona para o início do fluxo.
+   -------------------------------------------------------- */
+
+const FLOW_COOKIE = 'stop_flow';
+const FLOW_PAGE_STAGE = new Map([
+  ['/', 1],
+  ['/login', 2],
+  ['/menu', 3],
+  ['/options', 3],
+  ['/setup', 4],
+  ['/categories', 5],
+  ['/game', 6],
+  ['/winner', 7]
+]);
+const FLOW_MIN_STAGE = new Map([
+  // /login fica de fora: os links de verificação e recuperação de
+  // email abrem esta página diretamente e têm de funcionar sempre.
+  ['/menu', 1],
+  ['/options', 3],
+  ['/setup', 3],
+  ['/categories', 4],
+  ['/game', 5],
+  ['/winner', 6]
+]);
+
+function getAppSecret(key) {
+  const existing = db.prepare('SELECT value FROM app_meta WHERE key = ?').get(key);
+  if (existing) return existing.value;
+
+  const value = crypto.randomBytes(32).toString('hex');
+  db.prepare('INSERT INTO app_meta (key, value) VALUES (?, ?)').run(key, value);
+  return value;
+}
+
+function signFlowStage(stage) {
+  return crypto
+    .createHmac('sha256', getAppSecret('flow_secret'))
+    .update(String(stage))
+    .digest('base64url');
+}
+
+function readFlowStage(req) {
+  const raw = parseCookies(req)[FLOW_COOKIE];
+  if (!raw) return 0;
+
+  const separator = raw.indexOf('.');
+  if (separator === -1) return 0;
+
+  const stage = Number(raw.slice(0, separator));
+  const signature = raw.slice(separator + 1);
+  if (!Number.isInteger(stage) || stage < 0 || stage > 99) return 0;
+
+  const expected = signFlowStage(stage);
+  if (
+    signature.length !== expected.length ||
+    !crypto.timingSafeEqual(Buffer.from(signature), Buffer.from(expected))
+  ) {
+    return 0;
+  }
+
+  return stage;
+}
+
+function flowCookieHeader(stage, req) {
+  return serializeCookie(FLOW_COOKIE, `${stage}.${signFlowStage(stage)}`, {
+    path: '/',
+    maxAge: SESSION_TTL_MS / 1000,
+    secure: cookieSecure(req)
+  });
+}
+
 function hashToken(token) {
   return crypto.createHash('sha256').update(token).digest('hex');
 }
@@ -596,6 +757,35 @@ function allowLoginAttempt(req) {
   return entry.count <= 30;
 }
 
+// Trinco por conta: mesmo mudando de IP, ninguém pode martelar a mesma
+// conta para adivinhar a palavra-passe (força bruta / credential stuffing).
+const accountLoginAttempts = new Map();
+const ACCOUNT_LOGIN_WINDOW_MS = 15 * 60 * 1000;
+const ACCOUNT_LOGIN_MAX_ATTEMPTS = 5;
+
+function allowAccountLogin(email) {
+  const now = Date.now();
+  const entry = accountLoginAttempts.get(email) || {
+    count: 0,
+    resetAt: now + ACCOUNT_LOGIN_WINDOW_MS
+  };
+
+  if (now > entry.resetAt) {
+    entry.count = 0;
+    entry.resetAt = now + ACCOUNT_LOGIN_WINDOW_MS;
+  }
+
+  if (entry.count >= ACCOUNT_LOGIN_MAX_ATTEMPTS) return false;
+
+  entry.count += 1;
+  accountLoginAttempts.set(email, entry);
+  return true;
+}
+
+function clearAccountLogin(email) {
+  accountLoginAttempts.delete(email);
+}
+
 function upsertOAuthUser(provider, profile) {
   const providerId = String(profile.id || '');
   if (!providerId) throw new Error('O perfil não tem identificador.');
@@ -672,6 +862,9 @@ async function register(req, res) {
   let result;
 
   try {
+    // O role NUNCA vem do pedido do cliente: a coluna usa por omissão
+    // 'user'. Ninguém se torna admin no registo — admin só via
+    // ADMIN_EMAILS ou alteração direta na base de dados.
     result = db
       .prepare(
         "INSERT INTO users (name, email, password_hash, provider, provider_id, picture, created_at) VALUES (?, ?, ?, 'local', NULL, NULL, ?)"
@@ -720,6 +913,15 @@ async function login(req, res) {
     return;
   }
 
+  if (!allowAccountLogin(email)) {
+    sendError(
+      res,
+      429,
+      'Demasiadas tentativas para esta conta. Espera 15 minutos antes de tentar de novo.'
+    );
+    return;
+  }
+
   const user = db
     .prepare("SELECT * FROM users WHERE provider = 'local' AND email = ?")
     .get(email);
@@ -729,6 +931,7 @@ async function login(req, res) {
     return;
   }
 
+  clearAccountLogin(email);
   const token = createSession(user.id);
   sendJson(res, 200, { user: publicUser(user) }, { 'Set-Cookie': sessionCookie(token, req) });
 }
@@ -1258,6 +1461,348 @@ async function handleGoogleCallback(req, res, url) {
   }
 }
 
+/* ============================================================
+   Base segura da loja, pagamentos pix, cupons e premium
+   Regras do servidor (o navegador nunca manda):
+   - quantidade de compra: inteira, 1..10 (nunca 0 ou negativa);
+   - pix: o cliente só cria um pagamento PENDING; só o webhook do
+     provedor (com PAYMENT_WEBHOOK_SECRET) o confirma e credit a;
+   - cupom: UMA vez por conta (PK code+user) e dentro do limite
+     global, tudo numa transação atómica;
+   - premium: só é ativado por um pagamento 'premium' confirmado;
+   - admin: role por omissão 'user'; admin só via ADMIN_EMAILS.
+   ============================================================ */
+
+function ensureWallet(userId) {
+  db.prepare('INSERT OR IGNORE INTO wallet (user_id, coins) VALUES (?, 0)').run(Number(userId));
+}
+
+function walletCoins(userId) {
+  ensureWallet(userId);
+  const row = db.prepare('SELECT coins FROM wallet WHERE user_id = ?').get(Number(userId));
+  return Number(row ? row.coins : 0);
+}
+
+function isAdminUser(user) {
+  if (!user) return false;
+  if (user.role === 'admin') return true;
+
+  const emails = String(process.env.ADMIN_EMAILS || '')
+    .split(',')
+    .map((value) => value.trim().toLowerCase())
+    .filter(Boolean);
+
+  return emails.includes(String(user.email || '').toLowerCase());
+}
+
+async function listShopItems(req, res) {
+  const items = db
+    .prepare('SELECT id, name, price_coins, stock FROM shop_items WHERE active = 1 ORDER BY price_coins, id')
+    .all();
+  sendJson(res, 200, { items });
+}
+
+async function buyShopItem(req, res) {
+  const sessionUser = getSessionUser(req);
+  if (!sessionUser) {
+    sendError(res, 401, 'Não autenticado.');
+    return;
+  }
+
+  let body;
+  try {
+    body = await readJson(req);
+  } catch (error) {
+    sendError(res, 400, error.message);
+    return;
+  }
+
+  const itemId = String(body.itemId || '').slice(0, 64);
+  const qty = Number(body.qty);
+
+  // Regra "nunca menos de 1": quantidade tem de ser inteira e >= 1.
+  if (!itemId || !Number.isInteger(qty) || qty < 1 || qty > 10) {
+    sendError(res, 400, 'Quantidade inválida (mínimo 1, máximo 10).');
+    return;
+  }
+
+  const item = db.prepare('SELECT * FROM shop_items WHERE id = ? AND active = 1').get(itemId);
+  if (!item) {
+    sendError(res, 404, 'Artigo não encontrado.');
+    return;
+  }
+
+  const total = Number(item.price_coins) * qty;
+  const now = Date.now();
+
+  try {
+    db.transaction(() => {
+      if (item.stock !== null && item.stock !== undefined) {
+        const stockUpdate = db
+          .prepare('UPDATE shop_items SET stock = stock - ? WHERE id = ? AND active = 1 AND stock >= ?')
+          .run(qty, itemId, qty);
+        if (stockUpdate.changes !== 1) throw new Error('STOCK');
+      }
+
+      ensureWallet(sessionUser.id);
+      const debit = db
+        .prepare('UPDATE wallet SET coins = coins - ? WHERE user_id = ? AND coins >= ?')
+        .run(total, Number(sessionUser.id), total);
+      if (debit.changes !== 1) throw new Error('COINS');
+
+      db.prepare(
+        'INSERT INTO purchases (user_id, item_id, qty, unit_price, total, created_at) VALUES (?, ?, ?, ?, ?, ?)'
+      ).run(Number(sessionUser.id), itemId, qty, Number(item.price_coins), total, now);
+    })();
+  } catch (error) {
+    if (error && error.message === 'STOCK') {
+      sendError(res, 409, 'Sem stock suficiente.');
+      return;
+    }
+    if (error && error.message === 'COINS') {
+      sendError(res, 409, 'Moedas insuficientes.');
+      return;
+    }
+    console.error(error);
+    sendError(res, 500, 'Não foi possível concluir a compra.');
+    return;
+  }
+
+  sendJson(res, 200, { ok: true, total, coins: walletCoins(sessionUser.id) });
+}
+
+async function createPixPayment(req, res) {
+  const sessionUser = getSessionUser(req);
+  if (!sessionUser) {
+    sendError(res, 401, 'Não autenticado.');
+    return;
+  }
+
+  let body;
+  try {
+    body = await readJson(req);
+  } catch (error) {
+    sendError(res, 400, error.message);
+    return;
+  }
+
+  const kind = body.kind === 'premium' ? 'premium' : 'coins';
+  const amount = Math.round(Number(body.amount));
+
+  // O valor é só registado aqui: quem o valida é o provedor, no webhook.
+  if (!Number.isInteger(amount) || amount < 100 || amount > 1000000) {
+    sendError(res, 400, 'Valor de pagamento inválido.');
+    return;
+  }
+
+  const id = `pay_${crypto.randomBytes(8).toString('hex')}`;
+  db.prepare(
+    'INSERT INTO payments (id, user_id, kind, amount, status, created_at) VALUES (?, ?, ?, ?, ?, ?)'
+  ).run(id, Number(sessionUser.id), kind, amount, 'pending', Date.now());
+
+  // O cliente recebe apenas o estado: nunca um botão de "confirmar".
+  // Quando a loja tiver o provedor pix, o payload real do pagamento
+  // é gerado aqui a partir do id (fluxo do provedor, servidor a servidor).
+  sendJson(res, 201, { payment: { id, kind, amount, status: 'pending' } });
+}
+
+function safeEqualStrings(a, b) {
+  const bufferA = Buffer.from(String(a || ''));
+  const bufferB = Buffer.from(String(b || ''));
+  if (bufferA.length !== bufferB.length || bufferA.length === 0) return false;
+  return crypto.timingSafeEqual(bufferA, bufferB);
+}
+
+async function paymentWebhook(req, res) {
+  const secret = process.env.PAYMENT_WEBHOOK_SECRET;
+  if (!secret) {
+    sendError(res, 503, 'Webhook de pagamentos não configurado.');
+    return;
+  }
+
+  if (!safeEqualStrings(req.headers['x-payment-secret'], secret)) {
+    sendError(res, 401, 'Assinatura inválida.');
+    return;
+  }
+
+  let body;
+  try {
+    body = await readJson(req);
+  } catch (error) {
+    sendError(res, 400, error.message);
+    return;
+  }
+
+  const paymentId = String(body.paymentId || '').slice(0, 64);
+  const payment = db.prepare('SELECT * FROM payments WHERE id = ?').get(paymentId);
+  if (!payment) {
+    sendError(res, 404, 'Pagamento não encontrado.');
+    return;
+  }
+
+  if (payment.status === 'confirmed') {
+    // Idempotente: repetir o webhook não volta a creditar.
+    sendJson(res, 200, { ok: true, alreadyConfirmed: true });
+    return;
+  }
+
+  const now = Date.now();
+
+  try {
+    db.transaction(() => {
+      const update = db
+        .prepare("UPDATE payments SET status = 'confirmed', confirmed_at = ? WHERE id = ? AND status = 'pending'")
+        .run(now, paymentId);
+      if (update.changes !== 1) throw new Error('CONFLICT');
+
+      if (payment.kind === 'coins') {
+        ensureWallet(payment.user_id);
+        db.prepare('UPDATE wallet SET coins = coins + ? WHERE user_id = ?').run(
+          Number(payment.amount),
+          Number(payment.user_id)
+        );
+        return;
+      }
+
+      // Premium: soma 30 dias a partir do fim atual (nunca regredir).
+      const PREMIUM_MS = 30 * 24 * 60 * 60 * 1000;
+      db.prepare(
+        'UPDATE users SET premium_until = MAX(COALESCE(premium_until, 0), ?) + ? WHERE id = ?'
+      ).run(now, PREMIUM_MS, Number(payment.user_id));
+    })();
+  } catch (error) {
+    if (error && error.message === 'CONFLICT') {
+      sendJson(res, 200, { ok: true, alreadyConfirmed: true });
+      return;
+    }
+    console.error(error);
+    sendError(res, 500, 'Erro ao confirmar pagamento.');
+    return;
+  }
+
+  sendJson(res, 200, { ok: true });
+}
+
+async function redeemCoupon(req, res) {
+  const sessionUser = getSessionUser(req);
+  if (!sessionUser) {
+    sendError(res, 401, 'Não autenticado.');
+    return;
+  }
+
+  let body;
+  try {
+    body = await readJson(req);
+  } catch (error) {
+    sendError(res, 400, error.message);
+    return;
+  }
+
+  const code = String(body.code || '')
+    .toUpperCase()
+    .replace(/[^A-Z0-9-]/g, '')
+    .slice(0, 32);
+
+  if (!code) {
+    sendError(res, 400, 'Cupom inválido.');
+    return;
+  }
+
+  const coupon = db.prepare('SELECT * FROM coupons WHERE code = ?').get(code);
+  if (!coupon || !Number(coupon.active)) {
+    sendError(res, 404, 'Cupom inválido.');
+    return;
+  }
+
+  const now = Date.now();
+  if (coupon.expires_at && Number(coupon.expires_at) < now) {
+    sendError(res, 410, 'Este cupom expirou.');
+    return;
+  }
+
+  try {
+    db.transaction(() => {
+      // UMA vez por conta: a PK (code, user_id) garante que repetir dá erro.
+      db.prepare('INSERT INTO coupon_redemptions (code, user_id, used_at) VALUES (?, ?, ?)').run(
+        code,
+        Number(sessionUser.id),
+        now
+      );
+
+      // Limite global atómico: só incrementa se ainda há usos.
+      const update = db
+        .prepare('UPDATE coupons SET used_count = used_count + 1 WHERE code = ? AND used_count < max_uses AND active = 1')
+        .run(code);
+      if (update.changes !== 1) throw new Error('EXHAUSTED');
+
+      ensureWallet(sessionUser.id);
+      db.prepare('UPDATE wallet SET coins = coins + ? WHERE user_id = ?').run(
+        Number(coupon.bonus_coins) || 0,
+        Number(sessionUser.id)
+      );
+    })();
+  } catch (error) {
+    const message = error && error.message ? error.message : '';
+    if (message.includes('UNIQUE')) {
+      sendError(res, 409, 'Este cupom já foi usado nesta conta.');
+      return;
+    }
+    if (message === 'EXHAUSTED') {
+      sendError(res, 409, 'Este cupom já foi usado.');
+      return;
+    }
+    console.error(error);
+    sendError(res, 500, 'Não foi possível resgatar o cupom.');
+    return;
+  }
+
+  sendJson(res, 200, { ok: true, coins: walletCoins(sessionUser.id) });
+}
+
+async function adminCreateShopItem(req, res) {
+  const sessionUser = getSessionUser(req);
+  if (!sessionUser) {
+    sendError(res, 401, 'Não autenticado.');
+    return;
+  }
+
+  if (!isAdminUser(sessionUser)) {
+    sendError(res, 403, 'Acesso negado.');
+    return;
+  }
+
+  let body;
+  try {
+    body = await readJson(req);
+  } catch (error) {
+    sendError(res, 400, error.message);
+    return;
+  }
+
+  const id = String(body.id || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]/g, '')
+    .slice(0, 64);
+  const name = String(body.name || '').trim().slice(0, 60);
+  const priceCoins = Math.round(Number(body.priceCoins));
+  const stock = body.stock === null || body.stock === undefined ? null : Math.round(Number(body.stock));
+
+  if (!id || !name || !Number.isInteger(priceCoins) || priceCoins < 0) {
+    sendError(res, 400, 'Dados do artigo inválidos.');
+    return;
+  }
+  if (stock !== null && (!Number.isInteger(stock) || stock < 0)) {
+    sendError(res, 400, 'Stock inválido.');
+    return;
+  }
+
+  db.prepare(
+    'INSERT INTO shop_items (id, name, price_coins, stock, active) VALUES (?, ?, ?, ?, 1) ON CONFLICT(id) DO UPDATE SET name = excluded.name, price_coins = excluded.price_coins, stock = excluded.stock, active = 1'
+  ).run(id, name, priceCoins, stock);
+
+  sendJson(res, 201, { ok: true, item: { id, name, price_coins: priceCoins, stock } });
+}
+
 async function handleAuth(req, res, url, pathname) {
   if (pathname === '/api/health' && req.method === 'GET') {
     sendJson(res, 200, {
@@ -1363,6 +1908,38 @@ async function handleAuth(req, res, url, pathname) {
 
   if (pathname === '/api/auth/google/callback' && req.method === 'GET') {
     await handleGoogleCallback(req, res, url);
+    return;
+  }
+
+  /* ---------- Loja / pagamentos / cupons (base segura) ---------- */
+
+  if (pathname === '/api/shop/items' && req.method === 'GET') {
+    await listShopItems(req, res);
+    return;
+  }
+
+  if (pathname === '/api/shop/buy' && req.method === 'POST') {
+    await buyShopItem(req, res);
+    return;
+  }
+
+  if (pathname === '/api/payments/pix' && req.method === 'POST') {
+    await createPixPayment(req, res);
+    return;
+  }
+
+  if (pathname === '/api/payments/webhook' && req.method === 'POST') {
+    await paymentWebhook(req, res);
+    return;
+  }
+
+  if (pathname === '/api/coupons/redeem' && req.method === 'POST') {
+    await redeemCoupon(req, res);
+    return;
+  }
+
+  if (pathname === '/api/admin/shop-items' && req.method === 'POST') {
+    await adminCreateShopItem(req, res);
     return;
   }
 
@@ -1606,6 +2183,40 @@ function cleanupRelaySocket(socket) {
   }
 }
 
+/* Limite por IP das tentativas de entrada nas salas: o código tem
+   apenas 5 caracteres, sem isto alguém poderia forçar a entrada em
+   salas alheias. Falhas contam; um acesso válido zera o contador.
+   Ultrapassado o limite, o IP fica bloqueado para TODAS as salas
+   (inclusive reais) durante a janela — senão o bloqueio não evitava
+   varrer códigos um a um. As respostas são sempre 'not-found',
+   sem revelar se a sala existe. */
+function relayJoinGate(socket, found) {
+  const ip = socket.relayIp || 'desconhecido';
+  const now = Date.now();
+  let entry = relayJoinAttempts.get(ip);
+
+  if (entry && now > entry.resetAt) {
+    relayJoinAttempts.delete(ip);
+    entry = null;
+  }
+
+  if (!entry) {
+    if (found) return true;
+    entry = { count: 0, resetAt: now + RELAY_JOIN_WINDOW_MS };
+    relayJoinAttempts.set(ip, entry);
+  }
+
+  if (entry.count > RELAY_JOIN_MAX_ATTEMPTS) return false;
+
+  if (found) {
+    relayJoinAttempts.delete(ip);
+    return true;
+  }
+
+  entry.count += 1;
+  return true;
+}
+
 function handleRelayMessage(socket, raw) {
   if (!raw || raw.length > RELAY_MAX_MESSAGE_BYTES) {
     relayError(socket, 'invalid');
@@ -1713,7 +2324,11 @@ function handleRelayMessage(socket, raw) {
     }
 
     const roomState = relayRooms.get(room);
-    if (!roomState) {
+
+    // Adivinhar o código: 10 falhas por minuto bloqueia o IP para
+    // todas as salas até a janela reiniciar — e a resposta é sempre
+    // 'not-found', sem revelar se a sala existe.
+    if (!relayJoinGate(socket, Boolean(roomState)) || !roomState) {
       relayError(socket, 'not-found');
       return;
     }
@@ -1882,7 +2497,10 @@ function setupRelayServer() {
     maxPayload: RELAY_MAX_MESSAGE_BYTES
   });
 
-  relayServer.on('connection', function (socket) {
+  relayServer.on('connection', function (socket, req) {
+    // IP da ligação: usado para limitar tentativas de adivinhar o
+    // código de entrada nas salas.
+    socket.relayIp = req ? clientAddress(req) : 'desconhecido';
     socket.meta = { role: null, room: null, id: null };
     socket.isAlive = true;
     socket.on('pong', function () {
@@ -1985,6 +2603,22 @@ const server = http.createServer(async (req, res) => {
 
     const page = PAGE_ROUTES.get(pathname);
     if (page) {
+      // Cadeia de navegação: a página só é servida se o jogador já
+      // passou pelos ecrãs anteriores. Quen digitar /game (ou outro
+      // URL) diretamente é reencaminhado para o fluxo normal.
+      const stage = readFlowStage(req);
+      const required = FLOW_MIN_STAGE.get(pathname);
+
+      if (required !== undefined && stage < required) {
+        redirect(res, stage >= 1 ? '/menu' : '/');
+        return;
+      }
+
+      const pageStage = FLOW_PAGE_STAGE.get(pathname);
+      if (pageStage && pageStage > stage) {
+        res.setHeader('Set-Cookie', flowCookieHeader(pageStage, req));
+      }
+
       await serveStatic(req, res, `/${page}`);
       return;
     }

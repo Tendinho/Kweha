@@ -1,19 +1,22 @@
 /* ============================================================
    Kweha — Orientação horizontal automática
    Em telemóveis e tablets com ecrã tátil o ecrã passa a
-   landscape sozinho, sem depender da rotação automática do
-   dispositivo: primeiro tenta bloquear a orientação diretamente
-   e, quando o navegador exige ecrã inteiro, entra em ecrã
-   inteiro na primeira interação. Onde nada disto for possível
-   (ex.: iOS), o CSS de rotação do main.css mantém o conteúdo
-   na horizontal.
+   landscape e a ecrã inteiro o mais cedo possível: tenta já à
+   carga (funciona em apps instaladas), volta a tentar em cada
+   regresso ao primeiro plano e, quando o navegador exige um
+   gesto, qualquer toque na página completa o resto — sem
+   depender de toques em botões específicos. Onde nada disto for
+   possível (ex.: iOS), o CSS de rotação do main.css mantém o
+   conteúdo na horizontal.
 
    Deteta também o ecrã "desatualizado" que fica depois de uma
    mudança de página a sair do ecrã inteiro (o layout continua
    apaisado enquanto o ecrã já está em retrato e aparece uma
    zona preta): nesse caso ativa a classe
    kweha-viewport-stale, que o main.css usa para rodar o
-   conteúdo com as dimensões reais do ecrã.
+   conteúdo com as dimensões reais do ecrã. A sincronização é
+   repetida várias vezes após cada mudança para apanhar o
+   layout que só assenta passado um instante.
    ============================================================ */
 
 'use strict';
@@ -37,6 +40,7 @@
 
   let locked = false; // ecrã já em landscape
   let pending = false; // tentativa em curso
+  let pendingGesture = false; // tentativa em curso veio de interação
   let rerun = false; // pedido feito durante uma tentativa em curso
 
   function fullscreenElement() {
@@ -179,14 +183,17 @@
     if (locked && fullscreenElement()) return;
 
     if (pending) {
-      // Só volta a tentar quando o pedido em curso veio do carregamento
-      // da página (sem permissão para ecrã inteiro); os restantes eventos
-      // da mesma interação não duplicam a tentativa.
-      if (!allowFullscreen) rerun = true;
+      // Se o pedido em curso NÃO veio de uma interação (ex.: tentativa
+      // automática à carga), um toque durante a tentativa tem de ser
+      // reprocessado depois — sem isto, o primeiro toque seria engolido.
+      // Eventos da mesma interação de uma tentativa já com gesto não
+      // duplicam a tentativa.
+      if (!allowFullscreen || !pendingGesture) rerun = true;
       return;
     }
 
     pending = true;
+    pendingGesture = allowFullscreen;
 
     // 1) Sem interação (carga da página): tenta apenas o bloqueio —
     //    alguns contextos (ex.: app instalada) aceitam-no sem
@@ -244,12 +251,53 @@
   document.addEventListener('fullscreenchange', allowRetry);
   document.addEventListener('webkitfullscreenchange', allowRetry);
 
-  // O desfasamento entre layout e ecrã pode aparecer ou desaparecer
-  // em qualquer destes momentos: é sempre reapreciado.
-  document.addEventListener('fullscreenchange', syncViewportState);
-  document.addEventListener('webkitfullscreenchange', syncViewportState);
-  window.addEventListener('resize', syncViewportState);
-  window.addEventListener('pageshow', syncViewportState);
+  /* --------------------------------------------------------
+     Sincronização repetida do ecrã
+     Depois de uma mudança (rotação, mudança de página, app a
+     voltar ao primeiro plano) o navegador só assenta o layout
+     passado um instante: reaprecia várias vezes para matar o
+     ecrã "desatualizado" entre vertical e horizontal sem
+     depender de toques.
+     -------------------------------------------------------- */
+  let syncTimer = null;
+
+  function scheduleViewportSync() {
+    syncViewportState();
+
+    if (syncTimer) clearTimeout(syncTimer);
+    let retries = 6;
+
+    const step = function () {
+      syncViewportState();
+      retries -= 1;
+      if (retries > 0) {
+        syncTimer = setTimeout(step, 200);
+      } else {
+        syncTimer = null;
+      }
+    };
+
+    syncTimer = setTimeout(step, 200);
+  }
+
+  document.addEventListener('fullscreenchange', scheduleViewportSync);
+  document.addEventListener('webkitfullscreenchange', scheduleViewportSync);
+  window.addEventListener('resize', scheduleViewportSync);
+  window.addEventListener('pageshow', scheduleViewportSync);
+  window.addEventListener('orientationchange', scheduleViewportSync);
+
+  if (window.visualViewport && typeof window.visualViewport.addEventListener === 'function') {
+    window.visualViewport.addEventListener('resize', scheduleViewportSync);
+  }
+
+  // Quando a app volta ao primeiro plano (trocar de app, ecrã de
+  // bloqueio, segundo plano) tenta de novo e volta a sincronizar —
+  // sem exigir nenhum toque.
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) return;
+    goLandscape(true);
+    scheduleViewportSync();
+  });
 
   // Qualquer primeira interação (toque, rato ou tecla) rota o ecrã.
   ['pointerdown', 'touchend', 'keydown', 'click'].forEach(function (type) {
@@ -268,13 +316,14 @@
   if (screenOrientation && typeof screenOrientation.addEventListener === 'function') {
     screenOrientation.addEventListener('change', function () {
       if (/portrait/.test(screenOrientation.type || '')) locked = false;
-      syncViewportState();
+      scheduleViewportSync();
     });
   }
 
-  // Corrige um possível ecrã desatualizado já à carga e tenta
-  // bloquear: nos navegadores que não exigem interação, o ecrã
-  // já nasce em horizontal.
-  syncViewportState();
-  goLandscape(false);
+  // Corrige um possível ecrã desatualizado já à carga e tenta entrar
+  // em ecrã inteiro/logo de seguida: nos contextos que não exigem
+  // interação (ex.: app instalada) o ecrã já nasce completo e na
+  // horizontal; nos restantes, a primeira interação completa o resto.
+  scheduleViewportSync();
+  goLandscape(true);
 })();

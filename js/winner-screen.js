@@ -100,20 +100,12 @@ document.addEventListener('DOMContentLoaded', function () {
         });
       }
     } catch (error) {
-      /* compatibilidade com o formato antigo por URL */
+      /* compatibilidade com o formato antigo guardado no dispositivo */
     }
 
-    const params = new URLSearchParams(window.location.search);
-    if (params.has('player') || params.has('score')) {
-      return [
-        {
-          name: decodeURIComponent(params.get('player') || tr('winner.defaultPlayer')),
-          score: Number(params.get('score')) || 0
-        },
-        { name: tr('winner.computer'), score: 0, isComputer: true }
-      ];
-    }
-
+    // Os resultados vêm SEMPRE do dispositivo (localStorage). Os
+    // parâmetros ?player=/?score= na URL foram removidos: permitiam
+    // fingir resultados alterando o endereço.
     return [];
   }
 
