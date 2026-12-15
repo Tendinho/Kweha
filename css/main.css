@@ -1098,7 +1098,7 @@ html[data-theme-tone='dark'] .social-link {
    telemóvel para a horizontal, o ecrã fica normal.
    ============================================================ */
 
-@media (orientation: portrait) and (max-width: 600px) and (pointer: coarse) {
+@media (orientation: portrait) and (max-width: 900px) and (pointer: coarse) {
   html {
     height: 100%;
     overflow: hidden;

@@ -1,13 +1,16 @@
 /* ============================================================
    Kweha — Orientação horizontal automática
    Em telemóveis e tablets com ecrã tátil o ecrã passa a
-   landscape e a ecrã inteiro o mais cedo possível: tenta já à
-   carga (funciona em apps instaladas), volta a tentar em cada
-   regresso ao primeiro plano e, quando o navegador exige um
-   gesto, qualquer toque na página completa o resto — sem
-   depender de toques em botões específicos. Onde nada disto for
-   possível (ex.: iOS), o CSS de rotação do main.css mantém o
-   conteúdo na horizontal.
+   landscape e a ecrã inteiro o mais cedo possível:
+   - tenta já à carga (funciona em apps instaladas e em
+     navegadores que não exigem gesto);
+   - quando o utilizador ROTA o aparelho, tenta logo ecrã
+     inteiro + bloqueio nesse momento;
+   - volta a tentar em cada regresso ao primeiro plano;
+   - quando o navegador exige um gesto (Chrome/Android), o
+     primeiro toque em qualquer zona da página completa o resto.
+   Onde nada disto for possível (ex.: iOS), o CSS de rotação do
+   main.css mantém o conteúdo na horizontal.
 
    Deteta também o ecrã "desatualizado" que fica depois de uma
    mudança de página a sair do ecrã inteiro (o layout continua
@@ -26,17 +29,19 @@
 
   // Só em dispositivos com toque e ecrã não largo (telemóveis e
   // tablets pequenos): não afeta computadores nem tablets grandes.
-  // O critério usa as dimensões reais do ecrã, não as do layout,
-  // porque o layout pode estar apaisado (desfasado) e passar dos
-  // 900px em telemóveis grandes.
+  // Alguns navegadores/WebView reportam o ecrã em pixels FÍSICOS
+  // (min > 900 mesmo em telemóveis): nesse caso o layout (sempre
+  // em pixels CSS) decide — só ignora quando AMBAS as medidas
+  // dizem que é um ecrã largo.
   if (!window.matchMedia('(pointer: coarse)').matches) return;
   const screenWidth = window.screen.width || 0;
   const screenHeight = window.screen.height || 0;
-  if (screenWidth && screenHeight) {
-    if (Math.min(screenWidth, screenHeight) > 900) return;
-  } else if (!window.matchMedia('(max-width: 900px)').matches) {
-    return;
-  }
+  const screenMin = screenWidth && screenHeight ? Math.min(screenWidth, screenHeight) : 0;
+  const layoutMin = Math.min(window.innerWidth || 0, window.innerHeight || 0);
+
+  if (screenMin > 900 && layoutMin > 900) return;
+  if (!screenMin && !layoutMin) return;
+  if (!screenMin && !window.matchMedia('(max-width: 900px)').matches) return;
 
   let locked = false; // ecrã já em landscape
   let pending = false; // tentativa em curso
@@ -170,75 +175,64 @@
     }
   }
 
-  function goLandscape(allowFullscreen) {
-    // Sem suporte ao bloqueio de orientação: o CSS de rotação do
-    // main.css encarrega-se do modo horizontal.
-    if (!orientationApi()) return;
-
-    // Estado ideal: na horizontal E em ecrã inteiro — é só aí que
-    // a barra do navegador desaparece e o ecrã fica completo. Se
-    // só falta o ecrã inteiro (ex.: bloqueio feito sem ecrã
-    // inteiro, ou ecrã inteiro perdido ao mudar de página), a
-    // interação seguinte volta a pedi-lo.
-    if (locked && fullscreenElement()) return;
+  // Tenta ecrã inteiro + bloqueio landscape. `fromGesture` marca
+  // as chamadas originadas numa interação do utilizador — o único
+  // contexto em que os navegadores aceitam ecrã inteiro sem app
+  // instalada. Fora de um gesto a tentativa faz-se na mesma (custa
+  // nada e nalguns navegadores é aceite); se for recusada, fica o
+  // CSS de rotação do main.css a tratar do modo horizontal.
+  function goLandscape(fromGesture) {
+    // Estado ideal: em ecrã inteiro E na horizontal — só aí a barra
+    // do navegador desaparece. Com bloqueio indisponível (ex.:
+    // Firefox Android) o ecrã inteiro sozinho também conta.
+    if (fullscreenElement() && (locked || !orientationApi())) return;
 
     if (pending) {
-      // Se o pedido em curso NÃO veio de uma interação (ex.: tentativa
-      // automática à carga), um toque durante a tentativa tem de ser
-      // reprocessado depois — sem isto, o primeiro toque seria engolido.
-      // Eventos da mesma interação de uma tentativa já com gesto não
-      // duplicam a tentativa.
-      if (!allowFullscreen || !pendingGesture) rerun = true;
+      // Um toque durante uma tentativa AUTOMÁTICA (à carga, após
+      // rotação, ao voltar ao primeiro plano) tem de ser
+      // reprocessado quando ela terminar — senão o primeiro toque
+      // seria engolido. Eventos da mesma interação de uma tentativa
+      // já com gesto não duplicam a tentativa.
+      if (fromGesture && !pendingGesture) rerun = true;
       return;
     }
 
     pending = true;
-    pendingGesture = allowFullscreen;
+    pendingGesture = Boolean(fromGesture);
 
-    // 1) Sem interação (carga da página): tenta apenas o bloqueio —
-    //    alguns contextos (ex.: app instalada) aceitam-no sem
-    //    ecrã inteiro.
-    if (!allowFullscreen) {
-      tryLock().then(function (ok) {
-        if (ok) locked = true;
-        finish();
-      });
-      return;
-    }
-
-    // 2) Com interação: primeiro o ecrã inteiro (esconde a barra
-    //    e permite bloquear em Chrome/Android), depois o bloqueio.
     const request = requestFullscreen();
-    if (!request || typeof request.then !== 'function') {
+
+    const afterFullscreen = function (entered) {
       tryLock().then(function (ok) {
-        if (ok) locked = true;
+        if (ok) {
+          locked = true;
+        } else if (entered && isPortrait()) {
+          // Bloqueio recusado com o ecrã ainda em retrato: sai do
+          // ecrã inteiro para não deixar o telemóvel preso sem barra
+          // do navegador.
+          exitFullscreen();
+        }
         finish();
       });
+    };
+
+    if (!request || typeof request.then !== 'function') {
+      // Sem API de ecrã inteiro (ex.: iOS): tenta só o bloqueio e,
+      // falhando, é o CSS de rotação que mantém o conteúdo na
+      // horizontal.
+      afterFullscreen(false);
       return;
     }
 
-    request
-      .then(function () {
-        tryLock().then(function (lockedOk) {
-          if (lockedOk) {
-            locked = true;
-          } else if (isPortrait()) {
-            // Bloqueio recusado com o ecrã ainda em retrato: sai do
-            // ecrã inteiro para não deixar o telemóvel preso sem barra
-            // do navegador.
-            exitFullscreen();
-          }
-          finish();
-        });
-      })
-      .catch(function () {
-        // Ecrã inteiro recusado (ex.: iOS): tenta só o bloqueio e,
-        // falhando, fica o CSS de rotação a tratar do modo horizontal.
-        tryLock().then(function (ok) {
-          if (ok) locked = true;
-          finish();
-        });
-      });
+    request.then(
+      function () {
+        afterFullscreen(true);
+      },
+      function () {
+        // Recusado (ex.: Chrome sem gesto): tenta só o bloqueio.
+        afterFullscreen(false);
+      }
+    );
   }
 
   // Ao sair do ecrã inteiro volta a permitir nova tentativa.
@@ -283,8 +277,24 @@
   document.addEventListener('fullscreenchange', scheduleViewportSync);
   document.addEventListener('webkitfullscreenchange', scheduleViewportSync);
   window.addEventListener('resize', scheduleViewportSync);
-  window.addEventListener('pageshow', scheduleViewportSync);
-  window.addEventListener('orientationchange', scheduleViewportSync);
+
+  // Página reexibida (regresso da cache): tenta outra vez, sem toque.
+  window.addEventListener('pageshow', function () {
+    goLandscape(false);
+    scheduleViewportSync();
+  });
+
+  // Rotação do sistema vista por este evento (iOS e navegadores
+  // antigos): conhecendo a nova orientação, reage a ela.
+  window.addEventListener('orientationchange', function () {
+    const value = typeof window.orientation === 'number' ? Math.abs(window.orientation % 180) : null;
+    if (value === 0) {
+      locked = false;
+    } else {
+      goLandscape(false);
+    }
+    scheduleViewportSync();
+  });
 
   if (window.visualViewport && typeof window.visualViewport.addEventListener === 'function') {
     window.visualViewport.addEventListener('resize', scheduleViewportSync);
@@ -295,11 +305,12 @@
   // sem exigir nenhum toque.
   document.addEventListener('visibilitychange', function () {
     if (document.hidden) return;
-    goLandscape(true);
+    goLandscape(false);
     scheduleViewportSync();
   });
 
-  // Qualquer primeira interação (toque, rato ou tecla) rota o ecrã.
+  // Qualquer primeira interação (toque, rato ou tecla) completa o
+  // ecrã inteiro — é o gesto que os navegadores exigem.
   ['pointerdown', 'touchend', 'keydown', 'click'].forEach(function (type) {
     document.addEventListener(
       type,
@@ -310,20 +321,26 @@
     );
   });
 
-  // Se o ecrã voltar a retrato (ex.: rotação manual do telemóvel),
-  // volta a bloquear em landscape na interação seguinte.
+  // ROTAÇÃO FÍSICA do aparelho para a horizontal: pede ecrã inteiro
+  // + bloqueio nesse exato momento. Em navegadores que aceitam sem
+  // gesto ativa-se sozinho; nos restantes (Chrome) fica tentado —
+  // se for recusado, o próximo toque em qualquer zona fecha o resto.
   const screenOrientation = window.screen.orientation;
   if (screenOrientation && typeof screenOrientation.addEventListener === 'function') {
     screenOrientation.addEventListener('change', function () {
-      if (/portrait/.test(screenOrientation.type || '')) locked = false;
+      if (/portrait/.test(screenOrientation.type || '')) {
+        locked = false;
+      } else {
+        goLandscape(false);
+      }
       scheduleViewportSync();
     });
   }
 
   // Corrige um possível ecrã desatualizado já à carga e tenta entrar
   // em ecrã inteiro/logo de seguida: nos contextos que não exigem
-  // interação (ex.: app instalada) o ecrã já nasce completo e na
+  // gesto (ex.: app instalada) o ecrã já nasce completo e na
   // horizontal; nos restantes, a primeira interação completa o resto.
   scheduleViewportSync();
-  goLandscape(true);
+  goLandscape(false);
 })();
