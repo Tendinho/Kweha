@@ -7,6 +7,13 @@
    inteiro na primeira interação. Onde nada disto for possível
    (ex.: iOS), o CSS de rotação do main.css mantém o conteúdo
    na horizontal.
+
+   Deteta também o ecrã "desatualizado" que fica depois de uma
+   mudança de página a sair do ecrã inteiro (o layout continua
+   apaisado enquanto o ecrã já está em retrato e aparece uma
+   zona preta): nesse caso ativa a classe
+   kweha-viewport-stale, que o main.css usa para rodar o
+   conteúdo com as dimensões reais do ecrã.
    ============================================================ */
 
 'use strict';
@@ -15,9 +22,18 @@
   if (!window.matchMedia || !window.screen) return;
 
   // Só em dispositivos com toque e ecrã não largo (telemóveis e
-  // tablets): não afeta computadores nem tablets grandes.
+  // tablets pequenos): não afeta computadores nem tablets grandes.
+  // O critério usa as dimensões reais do ecrã, não as do layout,
+  // porque o layout pode estar apaisado (desfasado) e passar dos
+  // 900px em telemóveis grandes.
   if (!window.matchMedia('(pointer: coarse)').matches) return;
-  if (!window.matchMedia('(max-width: 900px)').matches) return;
+  const screenWidth = window.screen.width || 0;
+  const screenHeight = window.screen.height || 0;
+  if (screenWidth && screenHeight) {
+    if (Math.min(screenWidth, screenHeight) > 900) return;
+  } else if (!window.matchMedia('(max-width: 900px)').matches) {
+    return;
+  }
 
   let locked = false; // ecrã já em landscape
   let pending = false; // tentativa em curso
@@ -63,6 +79,59 @@
     return window.matchMedia('(orientation: portrait)').matches;
   }
 
+  /* --------------------------------------------------------
+     Ecrã "desatualizado" após mudar de página
+     Quando a página muda enquanto o ecrã sai do ecrã inteiro,
+     o navegador pode deixar o layout preso nas dimensões
+     antigas (apaisado) enquanto o ecrã já voltou a retrato: o
+     conteúdo deixa de rodar e fica uma zona preta até ao
+     primeiro toque. O main.css trata disso com a classe
+     kweha-viewport-stale, que é aqui aplicada quando o layout
+     e o ecrã real estão desfasados.
+     -------------------------------------------------------- */
+
+  function displayOrientationPortrait() {
+    // Orientação REAL do ecrã, independente do layout da página.
+    // Prefere window.orientation (iOS e navegadores antigos);
+    // falhando, usa o API padrão.
+    if (typeof window.orientation === 'number') {
+      // 0/180 = retrato.
+      return Math.abs(window.orientation % 180) === 0;
+    }
+    const orientation = window.screen.orientation;
+    if (orientation && orientation.type) {
+      return orientation.type.indexOf('portrait') === 0;
+    }
+    return null;
+  }
+
+  function syncViewportState() {
+    const root = document.documentElement;
+    const displayPortrait = displayOrientationPortrait();
+    if (displayPortrait === null) return;
+
+    const layoutLandscape = window.innerWidth > window.innerHeight;
+    const stale = displayPortrait && layoutLandscape;
+
+    root.classList.toggle('kweha-viewport-stale', stale);
+
+    if (stale) {
+      const screenW = window.screen.width;
+      const screenH = window.screen.height;
+      // Só usa as dimensões do ecrã se estiverem em retrato
+      // (em Android trocam com a rotação); caso contrário o CSS
+      // usa a alternativa calculada a partir do layout.
+      if (screenW && screenH && screenW < screenH) {
+        root.style.setProperty('--kweha-screen-w', screenW + 'px');
+        root.style.setProperty('--kweha-screen-h', screenH + 'px');
+        return;
+      }
+    }
+
+    root.style.removeProperty('--kweha-screen-w');
+    root.style.removeProperty('--kweha-screen-h');
+  }
+
   function tryLock() {
     const api = orientationApi();
     if (!api) return Promise.resolve(false);
@@ -98,16 +167,16 @@
   }
 
   function goLandscape(allowFullscreen) {
-    if (locked) return;
-
     // Sem suporte ao bloqueio de orientação: o CSS de rotação do
     // main.css encarrega-se do modo horizontal.
     if (!orientationApi()) return;
 
-    if (!isPortrait()) {
-      locked = true;
-      return;
-    }
+    // Estado ideal: na horizontal E em ecrã inteiro — é só aí que
+    // a barra do navegador desaparece e o ecrã fica completo. Se
+    // só falta o ecrã inteiro (ex.: bloqueio feito sem ecrã
+    // inteiro, ou ecrã inteiro perdido ao mudar de página), a
+    // interação seguinte volta a pedi-lo.
+    if (locked && fullscreenElement()) return;
 
     if (pending) {
       // Só volta a tentar quando o pedido em curso veio do carregamento
@@ -119,42 +188,50 @@
 
     pending = true;
 
-    // 1) Alguns navegadores permitem bloquear logo; tentamos primeiro.
-    tryLock().then(function (ok) {
-      if (ok) {
+    // 1) Sem interação (carga da página): tenta apenas o bloqueio —
+    //    alguns contextos (ex.: app instalada) aceitam-no sem
+    //    ecrã inteiro.
+    if (!allowFullscreen) {
+      tryLock().then(function (ok) {
+        if (ok) locked = true;
         finish();
-        return;
-      }
+      });
+      return;
+    }
 
-      // 2) Chrome/Android exige ecrã inteiro antes de bloquear —
-      //    e o ecrã inteiro só é aceite com uma interação.
-      if (!allowFullscreen) {
+    // 2) Com interação: primeiro o ecrã inteiro (esconde a barra
+    //    e permite bloquear em Chrome/Android), depois o bloqueio.
+    const request = requestFullscreen();
+    if (!request || typeof request.then !== 'function') {
+      tryLock().then(function (ok) {
+        if (ok) locked = true;
         finish();
-        return;
-      }
+      });
+      return;
+    }
 
-      const request = requestFullscreen();
-      if (!request || typeof request.then !== 'function') {
-        finish();
-        return;
-      }
-
-      request
-        .then(function () {
-          tryLock().then(function (lockedOk) {
-            if (!lockedOk) {
-              // Bloqueio recusado: sai do ecrã inteiro para não deixar
-              // o telemóvel preso em ecrã inteiro sem barra do navegador.
-              exitFullscreen();
-            }
-            finish();
-          });
-        })
-        .catch(function () {
-          // Ecrã inteiro recusado (ex.: iOS): o CSS de rotação trata do resto.
+    request
+      .then(function () {
+        tryLock().then(function (lockedOk) {
+          if (lockedOk) {
+            locked = true;
+          } else if (isPortrait()) {
+            // Bloqueio recusado com o ecrã ainda em retrato: sai do
+            // ecrã inteiro para não deixar o telemóvel preso sem barra
+            // do navegador.
+            exitFullscreen();
+          }
           finish();
         });
-    });
+      })
+      .catch(function () {
+        // Ecrã inteiro recusado (ex.: iOS): tenta só o bloqueio e,
+        // falhando, fica o CSS de rotação a tratar do modo horizontal.
+        tryLock().then(function (ok) {
+          if (ok) locked = true;
+          finish();
+        });
+      });
   }
 
   // Ao sair do ecrã inteiro volta a permitir nova tentativa.
@@ -166,6 +243,13 @@
 
   document.addEventListener('fullscreenchange', allowRetry);
   document.addEventListener('webkitfullscreenchange', allowRetry);
+
+  // O desfasamento entre layout e ecrã pode aparecer ou desaparecer
+  // em qualquer destes momentos: é sempre reapreciado.
+  document.addEventListener('fullscreenchange', syncViewportState);
+  document.addEventListener('webkitfullscreenchange', syncViewportState);
+  window.addEventListener('resize', syncViewportState);
+  window.addEventListener('pageshow', syncViewportState);
 
   // Qualquer primeira interação (toque, rato ou tecla) rota o ecrã.
   ['pointerdown', 'touchend', 'keydown', 'click'].forEach(function (type) {
@@ -184,10 +268,13 @@
   if (screenOrientation && typeof screenOrientation.addEventListener === 'function') {
     screenOrientation.addEventListener('change', function () {
       if (/portrait/.test(screenOrientation.type || '')) locked = false;
+      syncViewportState();
     });
   }
 
-  // Tentativa automática ao carregar: nos navegadores que não
-  // exigem interação, o ecrã já nasce em horizontal.
+  // Corrige um possível ecrã desatualizado já à carga e tenta
+  // bloquear: nos navegadores que não exigem interação, o ecrã
+  // já nasce em horizontal.
+  syncViewportState();
   goLandscape(false);
 })();
