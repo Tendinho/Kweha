@@ -1,18 +1,28 @@
 /* ============================================================
-   Kweha — Ecrã inteiro automático (sem forçar orientação)
-   O jogo mantém-se na VERTICAL por omissão e só fica na
-   horizontal quando o jogador ativa a rotação automática do
-   aparelho e o roda — decisão do sistema, nunca forçada por
-   aqui (nada de bloquear orientation nem de rodar o conteúdo
-   em CSS).
+   Kweha — Vertical no telemóvel (sem ecrã inteiro)
 
-   Este script limita-se a pedir o ecrã inteiro (esconde a barra
-   do navegador) o mais cedo possível:
-   - tenta já à carga (funciona em apps instaladas e em
-     navegadores que não exigem gesto);
-   - volta a tentar em cada regresso ao primeiro plano;
-   - quando o navegador exige um gesto (Chrome/Android), o
-     primeiro toque em qualquer zona da página completa o resto.
+   Na versão mobile o jogo fica na VERTICAL e não na horizontal.
+
+   Este script nunca pede ecrã inteiro. Faz duas coisas, e só
+   quando o ecrã do telemóvel está na horizontal:
+
+   1. Tenta bloquear a orientação na vertical com
+      screen.orientation.lock('portrait') — funciona nos
+      contextos em que a plataforma o permite (ex.: app
+      instalada); onde não permite, a promessa é rejeitada e
+      o erro é ignorado.
+   2. Enquanto o ecrã continua na horizontal, cobre a página
+      com um aviso a pedir para girar o telemóvel: assim o
+      jogo nunca aparece na horizontal.
+
+   Em vertical não se mexe em nada: se a rotação automática
+   do aparelho estiver desligada e o ecrã não rodar, este
+   script fica quieto (a web não consegue ler o estado da
+   rotação automática, por isso só se intervém quando o ecrã
+   aparece na horizontal).
+
+   Só corre em dispositivos com toque e ecrã não largo:
+   computadores e tablets grandes não são afetados.
    ============================================================ */
 
 'use strict';
@@ -36,101 +46,90 @@
   if (!screenMin && !layoutMin) return;
   if (!screenMin && !window.matchMedia('(max-width: 900px)').matches) return;
 
-  let pending = false; // tentativa em curso
-  let pendingGesture = false; // tentativa em curso veio de interação
-  let rerun = false; // pedido feito durante uma tentativa em curso
+  const OVERLAY_ID = 'kweha-portrait-lock';
+  const landscapeQuery = window.matchMedia('(orientation: landscape)');
 
-  function fullscreenElement() {
-    return document.fullscreenElement || document.webkitFullscreenElement || null;
+  function ignore() {
+    /* bloqueio recusado neste contexto */
   }
 
-  function requestFullscreen() {
-    const element = document.documentElement;
-    const request = element.requestFullscreen || element.webkitRequestFullscreen;
-    if (!request) return null;
+  // Bloqueio na vertical. Sem ecrã inteiro a maioria dos
+  // navegadores recusa (o erro é ignorado); onde é aceite, o
+  // ecrã nunca chega a rodar e o aviso nem chega a aparecer.
+  function lockPortrait() {
+    const orientation = window.screen.orientation;
+    if (!orientation || typeof orientation.lock !== 'function') return;
 
     try {
-      return request.call(element);
+      const request = orientation.lock('portrait');
+      if (request && typeof request.then === 'function') request.then(ignore, ignore);
     } catch (error) {
-      return null;
+      /* bloqueio não suportado neste contexto */
     }
   }
 
-  function finish() {
-    pending = false;
-    pendingGesture = false;
+  function buildOverlay() {
+    const overlay = document.createElement('div');
+    overlay.id = OVERLAY_ID;
+    overlay.hidden = true;
+    overlay.setAttribute('role', 'status');
+    overlay.innerHTML =
+      '<div class="kweha-portrait-card">' +
+      '<svg class="kweha-portrait-icon" viewBox="0 0 64 64" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">' +
+      '<rect x="24" y="6" width="16" height="32" rx="4"></rect>' +
+      '<path d="M14 44a18 18 0 0 0 36 0"></path>' +
+      '<path d="M45 49l5-5 5 5"></path>' +
+      '</svg>' +
+      '<p class="kweha-portrait-title" data-i18n="orientation.title">O Kweha joga-se na vertical</p>' +
+      '<p class="kweha-portrait-hint" data-i18n="orientation.hint">Vira o telemóvel para a vertical para continuares a jogar.</p>' +
+      '</div>';
 
-    if (rerun) {
-      rerun = false;
-      // O pedido surgiu de uma interação: ecrã inteiro permitido.
-      goFullscreen(true);
-    }
+    document.body.appendChild(overlay);
+
+    // O i18n.js carrega logo a seguir e traduz o que já está no
+    // DOM; se o aviso for criado depois disso, traduz-se aqui.
+    if (window.I18N && typeof window.I18N.apply === 'function') window.I18N.apply(overlay);
+
+    return overlay;
   }
 
-  // Tenta ecrã inteiro. `fromGesture` marca as chamadas
-  // originadas numa interação do utilizador — o único contexto
-  // em que os navegadores aceitam ecrã inteiro sem app instalada.
-  // Fora de um gesto a tentativa faz-se na mesma (custa nada e
-  // nalguns navegadores é aceite); se for recusada, a página
-  // fica simplesmente na vertical, como sempre.
-  function goFullscreen(fromGesture) {
-    if (fullscreenElement()) return;
-
-    if (pending) {
-      // Um toque durante uma tentativa AUTOMÁTICA (à carga, ao
-      // voltar ao primeiro plano) tem de ser reprocessado quando
-      // ela terminar — senão o primeiro toque seria engolido.
-      // Eventos da mesma interação de uma tentativa já com gesto
-      // não duplicam a tentativa.
-      if (fromGesture && !pendingGesture) rerun = true;
-      return;
-    }
-
-    const request = requestFullscreen();
-    if (!request || typeof request.then !== 'function') return;
-
-    pending = true;
-    pendingGesture = Boolean(fromGesture);
-
-    request.then(finish, finish);
+  function overlay() {
+    return document.getElementById(OVERLAY_ID) || buildOverlay();
   }
 
-  // Ao sair do ecrã inteiro volta a permitir nova tentativa.
-  function allowRetry() {
-    if (fullscreenElement()) return;
-    pending = false;
-    pendingGesture = false;
+  function sync() {
+    // Espera pelo corpo da página: o aviso é construído no
+    // primeiro sincronismo em que já existe DOM para o pôr.
+    if (!document.body) return;
+
+    // Bloqueio na vertical, repetido porque alguns contextos
+    // perdem o bloqueio entre páginas e regressos ao
+    // primeiro plano.
+    lockPortrait();
+
+    // Enquanto o ecrã continua na horizontal — o bloqueio nem
+    // sempre é permitido — o aviso cobre o jogo para que este
+    // nunca apareça na horizontal.
+    overlay().hidden = !landscapeQuery.matches;
   }
 
-  document.addEventListener('fullscreenchange', allowRetry);
-  document.addEventListener('webkitfullscreenchange', allowRetry);
+  if (typeof landscapeQuery.addEventListener === 'function') {
+    landscapeQuery.addEventListener('change', sync);
+  } else if (typeof landscapeQuery.addListener === 'function') {
+    landscapeQuery.addListener(sync);
+  }
 
-  // Página reexibida (regresso da cache): tenta outra vez, sem toque.
-  window.addEventListener('pageshow', function () {
-    goFullscreen(false);
-  });
-
-  // Quando a app volta ao primeiro plano (trocar de app, ecrã de
-  // bloqueio, segundo plano) tenta de novo — sem exigir toque.
+  // Página reexibida da cache e regresso ao primeiro plano:
+  // volta a garantir o bloqueio.
+  window.addEventListener('pageshow', sync);
   document.addEventListener('visibilitychange', function () {
     if (document.hidden) return;
-    goFullscreen(false);
+    sync();
   });
 
-  // Qualquer primeira interação (toque, rato ou tecla) completa o
-  // ecrã inteiro — é o gesto que os navegadores exigem.
-  ['pointerdown', 'touchend', 'keydown', 'click'].forEach(function (type) {
-    document.addEventListener(
-      type,
-      function () {
-        goFullscreen(true);
-      },
-      true
-    );
-  });
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', sync);
+  }
 
-  // Tenta já à carga: nos contextos que não exigem gesto (ex.:
-  // app instalada) o ecrã já nasce completo; nos restantes, a
-  // primeira interação completa o resto.
-  goFullscreen(false);
+  sync();
 })();

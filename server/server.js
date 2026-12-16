@@ -489,11 +489,16 @@ const FLOW_PAGE_STAGE = new Map([
 const FLOW_MIN_STAGE = new Map([
   // /login fica de fora: os links de verificação e recuperação de
   // email abrem esta página diretamente e têm de funcionar sempre.
+  // /menu entrega o estágio 3: o caminho Com PC vai do menu
+  // direto para /categories e o convidado do multiplayer vai do
+  // setup direto para /game — por isso /categories pede 3 e
+  // /game pede 4 (o estágio dado por /setup), senão ambos eram
+  // reenviados para /menu num loop.
   ['/menu', 1],
   ['/options', 3],
   ['/setup', 3],
-  ['/categories', 4],
-  ['/game', 5],
+  ['/categories', 3],
+  ['/game', 4],
   ['/winner', 6]
 ]);
 
