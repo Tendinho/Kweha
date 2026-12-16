@@ -1159,4 +1159,64 @@ html[data-theme-tone='dark'] .social-link {
   gap: 10px;
 }
 
+/* ============================================================
+   Vertical no telemóvel (sem ecrã inteiro)
+   Quando o ecrã fica na horizontal e o navegador não deixa
+   bloquear a orientação, o orientation.js cobre a página com
+   este aviso — assim o jogo nunca aparece na horizontal.
+   ============================================================ */
+
+#kweha-portrait-lock {
+  position: fixed;
+  inset: 0;
+  z-index: 300; /* acima de todos os painéis e modais */
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  text-align: center;
+  /* Nenhum gesto na tela de aviso mexe na página por baixo. */
+  touch-action: none;
+  background: #0a1f2e radial-gradient(circle at 50% -10%, #1d4a6d 0%, #0a1f2e 65%);
+  color: #fffdf4;
+}
+
+#kweha-portrait-lock[hidden] {
+  display: none;
+}
+
+.kweha-portrait-card {
+  max-width: 340px;
+}
+
+.kweha-portrait-icon {
+  width: clamp(76px, 26vw, 118px);
+  height: auto;
+  margin: 0 auto 18px;
+  color: var(--gold);
+  animation: kweha-portrait-tilt 1.9s ease-in-out infinite;
+}
+
+.kweha-portrait-title {
+  margin-bottom: 8px;
+  font-family: var(--font-title);
+  font-size: clamp(1.25rem, 5.4vw, 1.7rem);
+  line-height: 1.25;
+}
+
+.kweha-portrait-hint {
+  color: rgba(255, 253, 244, 0.78);
+  font-size: 0.97rem;
+  line-height: 1.5;
+}
+
+@keyframes kweha-portrait-tilt {
+  0%,
+  100% {
+    transform: rotate(-9deg);
+  }
+  50% {
+    transform: rotate(9deg);
+  }
+}
+
 
