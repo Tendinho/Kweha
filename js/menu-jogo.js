@@ -194,10 +194,33 @@ document.addEventListener('DOMContentLoaded', function () {
   let gameClientId = 'g-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8);
   let typingTimer = null;
 
+  // ------------------------------------------------------------
+  // Aviso de saída (semelhante ao multiplayer): sair de propósito
+  // a meio da partida conta como desistência — o computador vence.
+  // Um fecho acidental não confirma nada, por isso o jogo fica
+  // guardado e continua a dar para retomar como dantes.
+  // ------------------------------------------------------------
+  const LEAVE_KEY = 'offlineLeaveConfirmed';
+  let exitTrapArmed = false;
+  let exitAskPending = false;
+  let userInteracted = false;
+
   initGame();
 
   function initGame() {
     const savedState = loadOfflineState();
+
+    if (savedState && hasLeaveConfirmed()) {
+      // O jogador viu o aviso e confirmou que ia sair: a partida
+      // conta como desistida e o computador vence.
+      clearLeaveConfirmed();
+      abandonMatchFromState(savedState);
+      return;
+    }
+
+    // Sem confirmação (fecho acidental, crash, app fechada): apaga
+    // marcas antigas e mantém a retoma como dantes.
+    clearLeaveConfirmed();
 
     if (savedState) {
       const resume = window.confirm(
@@ -312,6 +335,7 @@ document.addEventListener('DOMContentLoaded', function () {
     answerLocked = false;
     stopPenalty = 0;
     currentPlayerIndex = 0;
+    armExitTrap();
 
     setupCategories();
     setupInputs();
@@ -326,6 +350,11 @@ document.addEventListener('DOMContentLoaded', function () {
 
   function saveOfflineState() {
     if (!gameActive) return;
+
+    // O jogo continuou depois de um aviso de saída cancelado:
+    // apaga a marca para um acidente mais tarde não contar como
+    // derrota.
+    clearLeaveConfirmed();
 
     try {
       localStorage.setItem(
@@ -348,6 +377,54 @@ document.addEventListener('DOMContentLoaded', function () {
 
   function clearOfflineState() {
     localStorage.removeItem(STATE_KEY);
+    clearLeaveConfirmed();
+  }
+
+  /* ---------- Aviso de saída ---------- */
+
+  function markLeaveConfirmed() {
+    try {
+      localStorage.setItem(LEAVE_KEY, String(Date.now()));
+    } catch (error) {
+      /* armazenamento indisponível */
+    }
+  }
+
+  function clearLeaveConfirmed() {
+    try {
+      localStorage.removeItem(LEAVE_KEY);
+    } catch (error) {
+      /* armazenamento indisponível */
+    }
+  }
+
+  function hasLeaveConfirmed() {
+    try {
+      return Boolean(localStorage.getItem(LEAVE_KEY));
+    } catch (error) {
+      return false;
+    }
+  }
+
+  // Sair de propósito a meio: termina a partida com vitória do
+  // computador, exatamente como se o jogador carregasse em Desistir.
+  function abandonMatchFromState(state) {
+    players = state.players.map(function (player, index) {
+      return {
+        name: String(player && player.name ? player.name : index === 1 ? tr('game.computer') : tr('common.you')),
+        score: Number(player && player.score) || 0,
+        answers: {},
+        isComputer: Boolean(player && player.isComputer) || index === 1
+      };
+    });
+
+    if (!players[1].isComputer) {
+      players[1].isComputer = true;
+      players[1].name = tr('game.computer');
+    }
+
+    players[1].score = Math.max(players[0].score, players[1].score) + 1000;
+    endGame();
   }
 
   function loadSelectedCategories() {
@@ -513,6 +590,7 @@ document.addEventListener('DOMContentLoaded', function () {
     currentRound = 0;
     currentPlayerIndex = 0;
     usedLetters = [];
+    armExitTrap();
 
     if (liveProgress) liveProgress.classList.remove('hidden');
     playSound('start');
@@ -1242,7 +1320,10 @@ document.addEventListener('DOMContentLoaded', function () {
       }
     }
 
-    window.location.href = '/winner';
+    // replace() em vez de href: o "voltar" a partir do ecrã de
+    // resultados não reentra na partida em curso (e o histórico
+    // fica igual ao de antes do armadilha de saída).
+    window.location.replace('/winner');
   }
 
   async function surrenderGame() {
@@ -1267,4 +1348,87 @@ document.addEventListener('DOMContentLoaded', function () {
   });
 
   surrenderBtn.addEventListener('click', surrenderGame);
+
+  /* ---------- Aviso de saída ---------- */
+
+  // No telemóvel, o botão "voltar" (ou o gesto) é a forma normal de
+  // sair a meio da partida. Em vez de sair em silêncio, pergunta —
+  // e se confirmar, a partida conta como desistida (o computador
+  // vence), como no multiplayer.
+  function confirmExitMatch() {
+    if (exitAskPending) return;
+    exitAskPending = true;
+
+    const ask = window.STOP_CONFIRM
+      ? window.STOP_CONFIRM.ask({
+          title: tr('game.exitTitle'),
+          message: tr('game.exitConfirm'),
+          confirmLabel: tr('game.exitConfirmBtn'),
+          cancelLabel: tr('game.exitContinueBtn'),
+          confirmClass: 'btn-danger'
+        })
+      : Promise.resolve(window.confirm(tr('game.exitConfirm')));
+
+    ask.then(function (leave) {
+      exitAskPending = false;
+      if (!leave) return;
+
+      players[1].score = Math.max(players[0].score, players[1].score) + 1000;
+      endGame();
+    });
+  }
+
+  function armExitTrap() {
+    if (exitTrapArmed) return;
+
+    try {
+      history.pushState({ kwehaExitTrap: true }, '');
+      exitTrapArmed = true;
+    } catch (error) {
+      /* histórico indisponível: fica só o aviso do navegador */
+    }
+  }
+
+  window.addEventListener('popstate', function () {
+    if (!gameActive) return;
+
+    // Recoloca a entrada para o "voltar" não fechar a página.
+    try {
+      history.pushState({ kwehaExitTrap: true }, '');
+    } catch (error) {
+      /* ignorar */
+    }
+
+    confirmExitMatch();
+  });
+
+  // Aviso do navegador ao fechar o separador ou recarregar. O
+  // navegador só mostra o aviso se o jogador já tiver mexido na
+  // página (ativação persistente) — sem isso não se marca a saída,
+  // para ninguém perder a partida sem ter visto aviso nenhum.
+  window.addEventListener('beforeunload', function (event) {
+    if (!gameActive || !userInteracted) return;
+
+    markLeaveConfirmed();
+    event.preventDefault();
+    event.returnValue = tr('game.leaveWarning');
+
+    // Se o jogador cancelar o aviso, a página continua viva e esta
+    // tarefa apaga a marca. Se confirmar, a página descarrega e a
+    // marca fica — na próxima abertura a partida conta como
+    // desistida. O save de cada ronda também apaga a marca, como
+    // rede de segurança.
+    window.setTimeout(clearLeaveConfirmed, 0);
+  });
+
+  function noteInteraction() {
+    userInteracted = true;
+    document.removeEventListener('pointerdown', noteInteraction);
+    document.removeEventListener('keydown', noteInteraction);
+    document.removeEventListener('click', noteInteraction);
+  }
+
+  document.addEventListener('pointerdown', noteInteraction);
+  document.addEventListener('keydown', noteInteraction);
+  document.addEventListener('click', noteInteraction);
 });
