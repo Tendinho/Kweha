@@ -931,17 +931,37 @@ document.addEventListener('DOMContentLoaded', function () {
     const normalized = normalize(answer);
     if (!normalized) return false;
 
-    // Os dicionários servem para o computador e para sugestões. A validação
-    // offline aceita qualquer resposta plausível: validar apenas contra a
-    // lista rejeitava palavras reais que não estavam no dicionário.
+    // Nomes: qualquer nome que comece pela letra vale, como no online.
     if (category === 'name') return normalized.length >= 1;
 
+    // Tal como no modo online, a resposta tem de estar nos dicionários
+    // da categoria (em qualquer língua): só começar pela letra não
+    // chega — "Abacate" não é um país só porque começa por A.
+    const categoryDictionaries = getCategoryDictionaries(category);
+
+    if (categoryDictionaries.length) {
+      return categoryDictionaries.some(function (dictionary) {
+        return dictionary.some(function (word) {
+          return matchesDictionaryEntry(category, answer, word);
+        });
+      });
+    }
+
+    // Sem dicionário para a categoria em nenhuma língua: mantém a
+    // validação antiga, apenas pela forma da palavra.
     if (!/^[a-z0-9]+(?:[ '\-][a-z0-9]+)*$/.test(normalized)) return false;
 
     const minimum = category === 'profession' ? 3 : 2;
-    if (normalized.replace(/[^a-z0-9]/g, '').length < minimum) return false;
+    return normalized.replace(/[^a-z0-9]/g, '').length >= minimum;
+  }
 
-    return true;
+  function matchesDictionaryEntry(category, answer, word) {
+    const helper = window.KwehaText;
+    if (helper && typeof helper.matchesEntry === 'function') {
+      return helper.matchesEntry(category, answer, word);
+    }
+
+    return normalize(answer) === normalize(word);
   }
 
   function calculateScoresVsComputer(playerAnswers, validAnswers) {
