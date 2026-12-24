@@ -548,6 +548,29 @@ function flowCookieHeader(stage, req) {
   });
 }
 
+/* Navegação interna: o Referer é uma página deste jogo e o host é
+   o mesmo deste pedido. Editar o endereço na barra não envia
+   Referer — a proteção contra digitação direta mantém-se — mas as
+   navegações normais do jogo passam sempre, mesmo quando o
+   service worker serve a página da cache e o estágio do cookie não
+   acompanhou: barrar aqui criava loops de "volta ao menu". */
+function isInternalNavigation(req) {
+  const raw = firstHeaderValue(req.headers.referer);
+  if (!raw) return false;
+
+  let referrer;
+  try {
+    referrer = new URL(raw);
+  } catch (error) {
+    return false;
+  }
+
+  const host = firstHeaderValue(req.headers.host);
+  if (!host || referrer.host !== host) return false;
+
+  return FLOW_PAGE_STAGE.has(referrer.pathname);
+}
+
 function hashToken(token) {
   return crypto.createHash('sha256').update(token).digest('hex');
 }
@@ -2614,7 +2637,7 @@ const server = http.createServer(async (req, res) => {
       const stage = readFlowStage(req);
       const required = FLOW_MIN_STAGE.get(pathname);
 
-      if (required !== undefined && stage < required) {
+      if (required !== undefined && stage < required && !isInternalNavigation(req)) {
         redirect(res, stage >= 1 ? '/menu' : '/');
         return;
       }

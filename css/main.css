@@ -57,6 +57,9 @@ html {
   scroll-behavior: smooth;
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
+  /* Sem "puxar para atualizar": no telemóvel um puxão acidental no
+     meio da partida recarregava a página e voltava tudo ao menu. */
+  overscroll-behavior-y: contain;
   /* Fundo igual ao do corpo: se o conteúdo não alcançar o ecrã,
      a zona que sobra é a cor do jogo em vez de preta. */
   background: #0a1f2e;

@@ -9,6 +9,14 @@
   const NEXT_PAGE = '/menu';
   const INTRO_MAX_MS = 9000;
 
+  // Quem abriu o jogo há pouco não repete a abertura nem os 7 s de
+  // espera: entra direto no menu. No telemóvel isto era sensível —
+  // cada regresso ao ecrã de abertura (inclusive quando o servidor
+  // reenviava para o início) custava até 16 s e parecia que os
+  // botões não respondiam.
+  const SEEN_KEY = 'kwehaSplashSeenAt';
+  const SEEN_TTL_MS = 30 * 60 * 1000;
+
   const loader = document.getElementById('splash-loader');
   const loaderFill = document.getElementById('splash-loader-fill');
   const status = document.getElementById('splash-status');
@@ -193,5 +201,40 @@
     }
   });
 
-  playIntro();
+  function markSeen() {
+    try {
+      window.localStorage.setItem(SEEN_KEY, String(Date.now()));
+    } catch (error) {
+      /* armazenamento indisponível */
+    }
+  }
+
+  function seenRecently() {
+    try {
+      const last = Number(window.localStorage.getItem(SEEN_KEY));
+      return Number.isFinite(last) && last > 0 && Date.now() - last < SEEN_TTL_MS;
+    } catch (error) {
+      return false;
+    }
+  }
+
+  if (seenRecently()) {
+    // Já abriu o jogo há pouco: sem abertura nem espera de 7 s.
+    markSeen();
+    window.clearTimeout(introGuard);
+
+    if (introVideo) {
+      try {
+        introVideo.pause();
+      } catch (error) {
+        /* ignorar */
+      }
+    }
+
+    if (intro) intro.classList.add('is-hidden');
+    window.setTimeout(goToMenu, 250);
+  } else {
+    markSeen();
+    playIntro();
+  }
 })();

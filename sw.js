@@ -5,7 +5,7 @@
 
 'use strict';
 
-const CACHE_NAME = 'kweha-v27';
+const CACHE_NAME = 'kweha-v28';
 const CORE_ASSETS = [
   '/',
   '/login',
@@ -107,30 +107,63 @@ self.addEventListener('activate', function (event) {
   );
 });
 
-async function networkFirstNavigation(request) {
-  const cache = await caches.open(CACHE_NAME);
+/* Navegação vinda de dentro do próprio jogo (o Referer é uma
+   página nossa). Esas navegações servem-se da cópia guardada —
+   mudar de ecrã fica instantâneo, mesmo com o servidor do Render
+   ainda a acordar — e a cópia é atualizada em segundo plano. */
+function isInternalNavigation(request) {
+  const raw = request.headers.get('referer');
+  if (!raw) return false;
 
   try {
-    const response = await fetch(request);
-    if (response && response.ok) {
-      cache.put(request, response.clone());
-    }
-    return response;
+    return new URL(raw).origin === self.location.origin;
   } catch (error) {
-    const cached = await cache.match(request, { ignoreSearch: true });
-    if (cached) return cached;
-
-    const fallback =
-      (await cache.match('/menu', { ignoreSearch: true })) ||
-      (await cache.match('/', { ignoreSearch: true }));
-
-    if (fallback) return fallback;
-
-    return new Response(
-      '<!doctype html><meta charset="utf-8"><title>Kweha</title><body style="font-family:sans-serif;display:grid;place-items:center;min-height:100vh;background:#0b1024;color:#fff"><p>Sem ligação. Abre o Kweha novamente quando tiveres Internet.</p></body>',
-      { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8' } }
-    );
+    return false;
   }
+}
+
+async function navigationResponse(request) {
+  const cache = await caches.open(CACHE_NAME);
+
+  const network = fetch(request)
+    .then(function (response) {
+      // Redirecionamentos não se guardam: guardava-se a página de
+      // destino por baixo do endereço pedido.
+      if (response && response.ok && !response.redirected) {
+        cache.put(request, response.clone());
+      }
+      return response;
+    })
+    .catch(function () {
+      return null;
+    });
+
+  // Escrito à mão na barra de endereços (sem Referer interno):
+  // rede primeiro — é aí que o servidor decide a cadeia de fluxo.
+  if (isInternalNavigation(request)) {
+    const cached = await cache.match(request, { ignoreSearch: true });
+    if (cached) {
+      network.then(function () {});
+      return cached;
+    }
+  }
+
+  const response = await network;
+  if (response) return response;
+
+  const cached = await cache.match(request, { ignoreSearch: true });
+  if (cached) return cached;
+
+  const fallback =
+    (await cache.match('/menu', { ignoreSearch: true })) ||
+    (await cache.match('/', { ignoreSearch: true }));
+
+  if (fallback) return fallback;
+
+  return new Response(
+    '<!doctype html><meta charset="utf-8"><title>Kweha</title><body style="font-family:sans-serif;display:grid;place-items:center;min-height:100vh;background:#0b1024;color:#fff"><p>Sem ligação. Abre o Kweha novamente quando tiveres Internet.</p></body>',
+    { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8' } }
+  );
 }
 
 async function staleWhileRevalidate(request) {
@@ -175,7 +208,7 @@ self.addEventListener('fetch', function (event) {
   if (MEDIA_PATTERN.test(url.pathname)) return;
 
   if (request.mode === 'navigate') {
-    event.respondWith(networkFirstNavigation(request));
+    event.respondWith(navigationResponse(request));
     return;
   }
 
